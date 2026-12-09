@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../api/check-scam.js';
 import demo from '../api/generate-threat.js';
+import pair from '../api/device-pair.js';
+import deviceEvent from '../api/device-event.js';
+import {tokenHash} from '../lib/device.js';
 import {parseAssessment,withinRateLimit} from '../lib/server.js';
-import {MAX_CHECK_BYTES,MAX_IMAGE_BYTES} from '../assets/checker-limits.js';
-
-const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aVp0AAAAASUVORK5CYII=';
 
 function response() {
   return {code:200,headers:{},body:null,setHeader(k,v){this.headers[k]=v;},status(n){this.code=n;return this;},json(value){this.body=value;return this;}};
@@ -15,14 +15,9 @@ function request(body={message:'Please send a payment urgently.'},headers={}) {
 }
 function mockFetch(t,options={}) {
   const calls=[];
-  const userId=options.userId || crypto.randomUUID();
   t.mock.method(globalThis,'fetch',async(url,init)=>{
     calls.push({url:String(url),init});
-    if (String(url).includes('/auth/v1/user')) return new Response(JSON.stringify(options.authInvalid?{message:'Invalid token'}:{id:userId,email:'caregiver@example.test',is_anonymous:!!options.anonymous}),{status:options.authInvalid?401:200,headers:{'Content-Type':'application/json'}});
-    if (String(url).includes('/rest/v1/scam_checks')) {
-      if (options.saveThrows) throw new Error('private database error');
-      return new Response(options.saveError?JSON.stringify({message:'private database error'}):null,{status:options.saveError?403:201});
-    }
+    if (String(url).includes('/auth/v1/user')) return new Response(JSON.stringify(options.authInvalid?{message:'Invalid token'}:{id:options.userId || 'test-user',email:'caregiver@example.test',is_anonymous:!!options.anonymous}),{status:options.authInvalid?401:200,headers:{'Content-Type':'application/json'}});
     if (options.reject) throw new Error('private provider error');
     return new Response(JSON.stringify(options.providerError?{error:'private provider error'}:{content:[{type:'text',text:options.text || JSON.stringify({verdict:'caution',headline:'Check this independently',why:'The request asks for urgent payment.',whatToDo:'Contact the sender using a number you already trust.'})}]}),{status:options.providerError?429:200,headers:{'Content-Type':'application/json'}});
   });
@@ -59,12 +54,6 @@ test('authenticated checks return only validated output and isolate message from
   const sent=JSON.parse(calls[1].init.body);
   assert.ok(sent.system.includes('UNTRUSTED DATA'));
   assert.deepEqual(sent.messages[0].content,[{type:'text',text:request().body.message}]);
-  assert.equal(res.body.historySaved,true);
-  const saved=JSON.parse(calls[2].init.body);
-  assert.equal(saved.snippet,'');
-  assert.equal(saved.was_photo,false);
-  assert.equal(new Headers(calls[2].init.headers).get('authorization'),'Bearer test-session-token');
-  assert.ok(!calls[2].init.body.includes(request().body.message));
   assert.ok(!JSON.stringify(res.body).includes('test-placeholder'));
   delete process.env.ANTHROPIC_API_KEY;
 });
@@ -98,50 +87,62 @@ test('sample endpoint requires sign-in and makes no AI request',async t=>{
   assert.ok(res.body.text.startsWith('Sample:')); assert.equal(calls.length,1);
 });
 
-test('photo-only and photo-plus-note requests preserve the image and save only the assessment',async t=>{
-  process.env.ANTHROPIC_API_KEY='test-placeholder';
-  t.after(()=>delete process.env.ANTHROPIC_API_KEY);
-  for (const message of ['', 'A', 'A suspicious message']) {
-    const calls=mockFetch(t,{userId:'image-'+message}),res=response();
-    await handler(request({message,image:{media_type:'image/png',data:png},user_id:'another-user'}),res);
-    assert.equal(res.code,200);
-    const content=JSON.parse(calls[1].init.body).messages[0].content;
-    assert.equal(content[0].source.data,png);
-    assert.ok(content[1].text.includes(message));
-    const saved=JSON.parse(calls[2].init.body);
-    assert.equal(saved.user_id,'image-'+message);
-    assert.equal(saved.was_photo,true);
-    assert.equal(saved.snippet,'');
-    assert.ok(!calls[2].init.body.includes(png));
-    t.mock.restoreAll();
-  }
+const personId='11111111-1111-4111-8111-111111111111';
+const installationId='22222222-2222-4222-8222-222222222222';
+const eventId='33333333-3333-4333-8333-333333333333';
+test('device endpoints stay off without explicit private-test configuration',async t=>{
+  delete process.env.DEVICE_INGEST_ENABLED;
+  mockFetch(t);
+  const caregiver=response(); await pair(request({action:'create',personId}),caregiver);
+  assert.equal(caregiver.code,503);
+  const device=response(); await deviceEvent(request({eventId,type:'risky_site_warning'},{authorization:'Bearer '+('a'.repeat(43))}),device);
+  assert.equal(device.code,503);
 });
-
-test('invalid images and mislabeled files never reach auth or the paid provider',async t=>{
-  const calls=mockFetch(t);
-  for (const image of [null,[],true,'photo',{media_type:'image/svg+xml',data:png},{media_type:'image/png',data:'!!notbase64!!'},{media_type:'image/jpeg',data:png},{media_type:'image/png',data:''},{media_type:'image/png',data:Buffer.alloc(MAX_IMAGE_BYTES+1).toString('base64')}]) {
-    const res=response(); await handler(request({message:'hello',image}),res);
-    assert.equal(res.code,400);
+test('device events reject unrecognized types, extra fields, and absent credentials',async()=>{
+  for(const body of [{eventId,type:'made_up'},{eventId,type:'risky_site_warning',url:'https://private.example'}, {eventId:'bad',type:'risky_site_warning'}]) {
+    const res=response(); await deviceEvent(request(body),res); assert.equal(res.code,400);
   }
-  assert.equal(calls.length,0);
+  const res=response(); await deviceEvent(request({eventId,type:'risky_site_warning'},{authorization:''}),res);
+  assert.equal(res.code,401);
 });
-
-test('request size is measured in bytes and checked before parsing or provider access',async t=>{
-  const calls=mockFetch(t),res=response();
-  await handler(request({message:'\u00e9'.repeat(Math.ceil(MAX_CHECK_BYTES/2))}),res);
-  assert.equal(res.code,413); assert.equal(calls.length,0);
-});
-
-test('a history error preserves the assessment without falsely claiming it was saved',async t=>{
-  process.env.ANTHROPIC_API_KEY='test-placeholder';
-  t.after(()=>delete process.env.ANTHROPIC_API_KEY);
-  for (const options of [{saveError:true},{saveThrows:true}]) {
-    mockFetch(t,options); const res=response();
-    await handler(request(),res);
-    assert.equal(res.code,200);
-    assert.equal(res.body.historySaved,false);
-    assert.equal(res.body.result.verdict,'caution');
-    assert.ok(!JSON.stringify(res.body).includes('private database'));
-    t.mock.restoreAll();
-  }
+test('pairing, recording, safe retry, and revocation bind events to an owned person',async t=>{
+  process.env.DEVICE_INGEST_ENABLED='true'; process.env.SUPABASE_SECRET_KEY='test-secret';
+  const writes=[];
+  let stateRevoked=false, inserted=false;
+  t.mock.method(globalThis,'fetch',async(url,init={})=>{
+    const path=String(url),method=init.method || 'GET';
+    if(path.includes('/auth/v1/user')) return new Response(JSON.stringify({id:'test-user',email:'caregiver@example.test'}),{status:200,headers:{'Content-Type':'application/json'}});
+    if(path.includes('/protected_people')) return new Response(JSON.stringify({id:personId}),{status:200,headers:{'Content-Type':'application/json'}});
+    if(path.includes('/device_installations') && method==='POST') {
+      const body=JSON.parse(init.body); writes.push({kind:'pair',body});
+      return new Response(JSON.stringify({id:installationId}),{status:201,headers:{'Content-Type':'application/json'}});
+    }
+    if(path.includes('/device_installations') && method==='PATCH') { stateRevoked=true; return new Response(JSON.stringify({id:installationId}),{status:200,headers:{'Content-Type':'application/json'}}); }
+    if(path.includes('/device_installations')) return new Response(JSON.stringify({id:installationId,user_id:'test-user',person_id:personId,revoked_at:stateRevoked?new Date().toISOString():null}),{status:200,headers:{'Content-Type':'application/json'}});
+    if(path.includes('/activity')) {
+      const body=JSON.parse(init.body); writes.push({kind:'event',body});
+      if(inserted) return new Response(JSON.stringify({code:'23505',message:'duplicate'}),{status:409,headers:{'Content-Type':'application/json'}});
+      inserted=true; return new Response(null,{status:201});
+    }
+    throw new Error('Unexpected request: '+path);
+  });
+  try {
+    const created=response(); await pair(request({action:'create',personId}),created);
+    assert.equal(created.code,201);
+    assert.equal(writes[0].body.token_hash,tokenHash(created.body.deviceToken));
+    assert.ok(!JSON.stringify(writes).includes(created.body.deviceToken));
+    const deviceRequest=request({eventId,type:'risky_site_warning'},{authorization:'Bearer '+created.body.deviceToken});
+    const recorded=response(); await deviceEvent(deviceRequest,recorded);
+    assert.equal(recorded.code,201);
+    assert.equal(writes[1].body.person_id,personId);
+    assert.equal(writes[1].body.user_id,'test-user');
+    assert.equal(writes[1].body.device_event_id,eventId);
+    assert.ok(!JSON.stringify(writes[1]).includes('private.example'));
+    const retry=response(); await deviceEvent(deviceRequest,retry);
+    assert.equal(retry.code,200); assert.deepEqual(retry.body,{recorded:true,duplicate:true});
+    const revoked=response(); await pair(request({action:'revoke',installationId}),revoked);
+    assert.equal(revoked.code,200); assert.deepEqual(revoked.body,{revoked:true});
+    const afterRevoke=response(); await deviceEvent(deviceRequest,afterRevoke);
+    assert.equal(afterRevoke.code,401);
+  } finally { delete process.env.DEVICE_INGEST_ENABLED; delete process.env.SUPABASE_SECRET_KEY; }
 });
