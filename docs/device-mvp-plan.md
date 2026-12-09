@@ -25,6 +25,17 @@ These APIs use a small per-instance burst limit. Before wider testing, add durab
 - Trigger one known safe test fixture and confirm the device action really happened, then confirm the caregiver event describes only that action. Verify no personal URL or message entered the event request or server logs.
 - Test offline retries and revocation. Check auth email and recovery, RLS, and the existing scam checker separately before inviting families.
 
+### Repeatable server check
+
+Once the private app points to a separate Supabase environment and the migration is applied there, run `node --env-file=.env.device-test.local scripts/device-smoke.mjs`. Keep this local file out of Git. It needs these values from that test environment:
+
+- `DEVICE_TEST_APP_URL` and `DEVICE_TEST_SUPABASE_URL` for the app and database origins.
+- `DEVICE_TEST_SUPABASE_PUBLIC_KEY` for the Supabase publishable or anon key.
+- `DEVICE_TEST_OWNER_TOKEN` and `DEVICE_TEST_OTHER_TOKEN` for two different signed-in synthetic caregiver accounts.
+- `DEVICE_TEST_PERSON_ID` for a synthetic family member belonging to the owner account.
+
+Each run creates one synthetic warning and revokes its temporary installation. The check verifies duplicate handling and that only the owner can read the warning. The separate physical iPhone check still verifies that the device showed the warning.
+
 ## Platform decision
 
 Apple's Safari content-blocking and web-extension APIs have different visibility and packaging rules. Validate the chosen path on a physical iPhone before promising real-time blocking, app-install monitoring, remote-access detection, or system-wide coverage. These other protections are future work.
