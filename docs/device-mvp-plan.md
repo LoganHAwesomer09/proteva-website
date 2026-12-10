@@ -39,3 +39,14 @@ Each run creates one synthetic warning and revokes its temporary installation. T
 ## Platform decision
 
 Apple's Safari content-blocking and web-extension APIs have different visibility and packaging rules. Validate the chosen path on a physical iPhone before promising real-time blocking, app-install monitoring, remote-access detection, or system-wide coverage. These other protections are future work.
+
+### Safari warning prototype
+
+The private fixture is in `device/safari-warning/`. The extension has access to the example domain only. It shows a dismissible test warning on the exact fixture URL and displays a sample event only when the tester requests it. The extension has no server connection.
+
+1. On a Mac with Xcode, package the folder with `xcrun safari-web-extension-packager device/safari-warning --ios-only --app-name "Proteva Warning Test"`. Follow Apple's [packaging guide](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari) and [device testing guide](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension) for signing and running it on a test iPhone.
+2. Enable the test extension in Safari and grant access to `example.org`. Open `https://example.org/#proteva-warning-test`. Confirm the warning is visible and that **Dismiss** closes it. Open the bare `https://example.org/` and confirm there is no warning.
+3. Reopen the fixture and use **Show test event**. Confirm the sample contains only a UUID `eventId` and `type: risky_site_warning`. Toggling the preview reuses the same event ID.
+4. Turn off the extension in Safari, revisit the fixture, and confirm it opens without the test warning. Remove the test app when finished.
+
+Private end-to-end verification still needs a test deployment, device enrollment, and delivery of the warning event to the caregiver dashboard.

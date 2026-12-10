@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Proteva Warning Test",
+  "description": "Shows a private test warning on the Proteva example.org fixture.",
+  "version": "0.1.0",
+  "content_scripts": [
+    {
+      "matches": ["https://example.org/"],
+      "js": ["warning.js"],
+      "css": ["warning.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
