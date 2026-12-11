@@ -44,3 +44,27 @@
   padding: 0.5rem;
   font: 0.875rem/1.4 ui-monospace, monospace;
 }
+
+.proteva-test-popup {
+  box-sizing: border-box;
+  width: min(100vw, 22rem);
+  margin: 0;
+  padding: 1rem;
+  background: #f3fbf6;
+  color: #172e23;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+.proteva-test-popup h1 { margin: 0 0 0.75rem; font-size: 1.25rem; }
+.proteva-test-popup label { display: block; }
+
+.proteva-test-popup input, .proteva-test-popup button {
+  box-sizing: border-box;
+  min-height: 44px;
+  max-width: 100%;
+  margin: 0.25rem 0;
+  padding: 0.5rem;
+  font: inherit;
+}
+
+.proteva-test-popup input { width: 100%; }

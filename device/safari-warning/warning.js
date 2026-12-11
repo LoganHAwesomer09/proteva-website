@@ -1,6 +1,47 @@
 (() => {
-  const fixtureURL = 'https://example.org/#proteva-warning-test';
+  const { fixtureURL, deliver } = globalThis.protevaWarningConfig;
   let dialog;
+  let currentWarning;
+
+  async function sendWarning(token) {
+    if (location.href !== fixtureURL || !dialog?.open) {
+      return { message: 'Open the private fixture and leave its warning visible.' };
+    }
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return { message: 'Paste the device token from Proteva.' };
+    const state = currentWarning;
+    if (state.delivery) return state.delivery;
+
+    state.eventId ??= crypto.randomUUID();
+    const request = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      credentials: 'same-origin',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      body: JSON.stringify({ eventId: state.eventId, type: 'risky_site_warning' })
+    };
+    state.delivery = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      try {
+        const response = await fetch(new URL('/api/device-event', fixtureURL), { ...request, signal: controller.signal });
+        if ((response.status === 201 || response.status === 200) && (await response.json()).recorded === true) {
+          return { sent: true, message: 'Test warning recorded. Refresh the caregiver dashboard.' };
+        }
+        if (response.status === 401) return { message: 'Sign in to the private preview in Safari and check the device token.' };
+      } catch {
+        // Preserve the event ID so a retry of this warning is safe after a lost response.
+      } finally {
+        clearTimeout(timeout);
+      }
+      return { message: 'Delivery could not be confirmed. Leave this warning open and try again.' };
+    })();
+    try {
+      return await state.delivery;
+    } finally {
+      state.delivery = undefined;
+    }
+  }
 
   function element(tag, text) {
     const node = document.createElement(tag);
@@ -16,7 +57,9 @@
 
     const title = element('h2', 'Test warning');
     title.id = 'proteva-test-title';
-    const description = element('p', 'Proteva would ask you to pause before opening a risky site. This is a safe example page. Your caregiver will not receive a notification.');
+    const description = element('p', deliver
+      ? 'This is a safe test page. To record this warning, open Proteva Warning Test from Safari’s extensions menu and send it.'
+      : 'Proteva would ask you to pause before opening a risky site. This is a safe example page. Your caregiver will not receive a notification.');
     description.id = 'proteva-test-description';
 
     const close = element('button', 'Dismiss');
@@ -51,9 +94,11 @@
     });
 
     warning.append(title, description, close, preview, event);
+    if (deliver) preview.hidden = true;
     document.body.append(warning);
     warning.showModal();
     dialog = warning;
+    currentWarning = {};
   }
 
   function syncWarning() {
@@ -63,9 +108,13 @@
     }
     dialog?.remove();
     dialog = undefined;
+    currentWarning = undefined;
   }
 
   window.addEventListener('hashchange', syncWarning);
   window.addEventListener('pageshow', syncWarning);
+  if (deliver) globalThis.browser.runtime.onMessage.addListener(message => {
+    if (message?.action === 'send-proteva-test-warning') return sendWarning(message.token);
+  });
   syncWarning();
 })();

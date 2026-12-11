@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Pair a Proteva test device</title>
+  <link rel="stylesheet" href="/assets/device-preview.css">
+  <script defer src="/vendor/supabase.js"></script>
+  <script type="module" src="/assets/device-pairing.js"></script>
+</head>
+<body>
+  <main>
+    <a href="/app.html">Caregiver dashboard</a>
+    <h1>Pair a test device</h1>
+    <p>Sign in through the caregiver dashboard and add a synthetic family member before pairing.</p>
+    <form id="enroll">
+      <label for="person">Test family member</label>
+      <select id="person" required></select>
+      <button disabled>Create device token</button>
+    </form>
+    <section id="credential" hidden>
+      <h2>Device token</h2>
+      <p>Transfer this token privately. Paste it into the Proteva Warning Test extension while the warning is visible.</p>
+      <label for="device-token">One-time token display</label>
+      <input id="device-token" readonly autocomplete="off" spellcheck="false">
+    </section>
+    <form id="revoke">
+      <label for="installation">Installation ID</label>
+      <input id="installation" required autocomplete="off" spellcheck="false">
+      <button>Revoke installation</button>
+    </form>
+    <p id="pairing-status" role="status"></p>
+    <a href="/device-test.html#proteva-warning-test">Open the Safari test page</a>
+  </main>
+</body>
+</html>

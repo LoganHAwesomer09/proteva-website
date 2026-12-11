@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Send a Proteva test warning</title>
+  <link rel="stylesheet" href="warning.css">
+</head>
+<body class="proteva-test-popup">
+  <h1>Send a test warning</h1>
+  <form id="send-warning">
+    <label for="token">Device token</label>
+    <input id="token" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false">
+    <button>Send warning</button>
+  </form>
+  <p id="delivery-status" role="status"></p>
+  <script src="config.js"></script>
+  <script src="pairing.js"></script>
+</body>
+</html>

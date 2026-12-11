@@ -6,7 +6,7 @@
   "content_scripts": [
     {
       "matches": ["https://example.org/"],
-      "js": ["warning.js"],
+      "js": ["config.js", "warning.js"],
       "css": ["warning.css"],
       "run_at": "document_idle"
     }

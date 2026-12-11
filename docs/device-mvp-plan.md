@@ -49,4 +49,15 @@ The private fixture is in `device/safari-warning/`. The extension has access to 
 3. Reopen the fixture and use **Show test event**. Confirm the sample contains only a UUID `eventId` and `type: risky_site_warning`. Toggling the preview reuses the same event ID.
 4. Turn off the extension in Safari, revisit the fixture, and confirm it opens without the test warning. Remove the test app when finished.
 
-Private end-to-end verification still needs a test deployment, device enrollment, and delivery of the warning event to the caregiver dashboard.
+### Private iPhone delivery test
+
+Use a dedicated Supabase project and a Vercel preview protected by Vercel Authentication. In a fresh test database, apply `device/private-preview/schema.sql` before the device-event migration. Use synthetic caregiver accounts and family records. Configure Supabase Auth for the preview URL and create confirmed test users through Supabase Auth.
+
+1. From a fresh source checkout, set `PROTEVA_TEST_SUPABASE_URL` and `PROTEVA_TEST_SUPABASE_PUBLIC_KEY` to the isolated test project’s origin and publishable key. Run `node scripts/prepare-device-preview.mjs app ../proteva-private-preview` to create the deployable copy. This binds both the browser and server to the test project.
+2. Link the generated directory to a private Vercel preview project. Put the isolated project’s secret key in the Preview server environment as `SUPABASE_SECRET_KEY` and set `DEVICE_INGEST_ENABLED=true` there. Deploy a preview and confirm it requires Vercel Authentication from a signed-out browser.
+3. Back in the source checkout, run `node scripts/prepare-device-preview.mjs safari ../proteva-safari-test https://YOUR-PREVIEW-ORIGIN` using the exact protected deployment origin. On a Mac, run `xcrun safari-web-extension-packager ../proteva-safari-test --ios-only --app-name "Proteva Warning Test"`. Build and install through Xcode, then allow the extension on that preview origin in Safari.
+4. Sign in to the private caregiver dashboard, add a synthetic family member, and use **Pair a test device**. Save the installation ID, then privately transfer the device token to the Safari extension popup. The extension keeps the token in the popup and active request only.
+5. In iPhone Safari, sign in to Vercel on the preview and open `/device-test.html#proteva-warning-test` there. With the warning visible, open **Proteva Warning Test** in Safari’s extensions menu, paste the token, and tap **Send warning**. Reload the caregiver dashboard and verify the synthetic family member has exactly one new warning. Retry the same warning if delivery is uncertain.
+6. Revoke the installation from the pairing page. Reopen the fixture to generate a fresh event and confirm the revoked token cannot send it. Turn off the extension when finished.
+
+The extension sends only an event UUID and the fixed warning type. The private preview exercises the caregiver dashboard and API without using production family data.
