@@ -9,14 +9,31 @@ const deployment=JSON.parse(await readFile(new URL('../vercel.json',import.meta.
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.json':'application/json'};
 const handlers={
   '/api/check-scam':(await import('../api/check-scam.js')).default,
-  '/api/generate-threat':(await import('../api/generate-threat.js')).default
+  '/api/generate-threat':(await import('../api/generate-threat.js')).default,
+  '/api/device-pair':(await import('../api/device-pair.js')).default,
+  '/api/device-profile':(await import('../api/device-profile.js')).default
 };
+// Web-standard (Request -> Response) handlers, as Vercel runs them.
+const webHandlers={'/api/dns-query':await import('../api/dns-query.js')};
+async function serveWeb(module,req,res,url) {
+  const chunks=[];
+  for await (const chunk of req) chunks.push(chunk);
+  const request=new Request(url,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(chunks)});
+  const handle=module[req.method];
+  const response=handle?await handle(request):new Response('Method not allowed',{status:405});
+  res.writeHead(response.status,Object.fromEntries(response.headers));
+  res.end(Buffer.from(await response.arrayBuffer()));
+}
 http.createServer(async(req,res)=>{
   for (const header of deployment.headers[0].headers) res.setHeader(header.key,header.value);
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
   try {
-    const url=new URL(req.url,'http://localhost');
+    const url=new URL(req.url,'http://'+(req.headers.host || 'localhost'));
+    // Same rewrite as vercel.json: /dns-query/<credential> -> /api/dns-query?token=<credential>
+    const dns=url.pathname.match(/^\/dns-query\/([^/]+)$/);
+    if (dns) { url.pathname='/api/dns-query'; url.searchParams.set('token',dns[1]); }
+    if (webHandlers[url.pathname]) { await serveWeb(webHandlers[url.pathname],req,res,url); return; }
     if (url.pathname.startsWith('/api/')) {
       const handler=handlers[url.pathname];
       if (!handler) { res.writeHead(404).end(); return; }

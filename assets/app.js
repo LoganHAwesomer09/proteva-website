@@ -134,15 +134,83 @@ async function familyHtml() {
 }
 async function personHtml() {
   const id = state.person, epoch=state.epoch;
-  const [people, active, history, checks] = await Promise.all([members(),activity(false,id),activity(true,id),scamChecks(id)]);
+  const [people, active, history, checks, devices] = await Promise.all([members(),activity(false,id),activity(true,id),scamChecks(id),devicesFor(id)]);
   if (epoch!==state.epoch) return '';
   const person = people.find(p=>p.id===id);
   if (!person) return empty('This profile is no longer available', 'Return to Family to see your current profiles.');
   const meta = [person.relationship, person.devices || person.device, person.birth_year ? 'Born '+person.birth_year : null].filter(Boolean).join(' \u00b7 ');
-  return '<header class="person-header"><span class="avatar">'+esc(initials(person.name))+'</span><div><h1 tabindex="-1">'+esc(person.name)+'</h1><p class="muted">'+esc(meta)+'</p><span class="pill neutral">Device setup pending</span></div><button class="btn btn-secondary" data-edit="'+esc(id)+'">'+icon('pencil')+'Edit details</button></header>'+
+  const protectedNow = devices?.some(device=>device.activated_at);
+  return '<header class="person-header"><span class="avatar">'+esc(initials(person.name))+'</span><div><h1 tabindex="-1">'+esc(person.name)+'</h1><p class="muted">'+esc(meta)+'</p>'+(protectedNow?'<span class="pill">'+icon('shield-check')+'Scam-site protection on</span>':'<span class="pill neutral">Device setup pending</span>')+'</div><button class="btn btn-secondary" data-edit="'+esc(id)+'">'+icon('pencil')+'Edit details</button></header>'+
     (person.notes?'<p class="person-notes">'+esc(person.notes)+'</p>':'')+
+    deviceSectionHtml(person,devices)+
     '<div class="section-head"><h2>Current activity</h2></div>'+(active.rows.length?'<div class="feed">'+active.rows.map(item=>feedItem(item)).join('')+'</div>':empty('No open items','Nothing needs your input for this person.'))+
     '<div class="section-head"><h2>History</h2><button class="btn btn-secondary" data-check-person="'+esc(id)+'">'+icon('scan-text')+'Check a message</button></div>'+combinedHistoryHtml(history.rows,checks)+moreButton(active.more||history.more);
+}
+// Devices paired for scam-site protection. A failed read (for example before the device
+// tables exist) hides the section instead of claiming there are no devices.
+async function devicesFor(personId) {
+  try {
+    const {data,error}=await sb.from('device_installations').select('id,label,created_at,activated_at,last_seen_at,setup_expires_at')
+      .eq('person_id',personId).is('revoked_at',null).order('created_at');
+    return error?null:data;
+  } catch { return null; }
+}
+function deviceSectionHtml(person,devices) {
+  if (!devices) return '';
+  const now=Date.now();
+  const rows=devices.map(device=>{
+    const waiting=!device.activated_at, expired=waiting && !(Date.parse(device.setup_expires_at)>now);
+    const status=!waiting?'Protected'+(device.last_seen_at?' \u00b7 last active '+dateLabel(device.last_seen_at):'')
+      : expired?'Setup link expired. Set up again to send a new link.':'Waiting for setup \u00b7 link works until '+dateLabel(device.setup_expires_at,true);
+    return '<li class="device"><span class="device-icon">'+icon(waiting?'smartphone':'shield-check')+'</span><div><strong>'+esc(device.label)+'</strong><p class="muted">'+esc(status)+'</p></div><button class="btn btn-quiet" type="button" data-device-remove="'+esc(device.id)+'" data-device-label="'+esc(device.label)+'">Remove</button></li>';
+  }).join('');
+  return '<div class="section-head"><h2>Scam-site protection</h2><button class="btn btn-secondary" type="button" data-device-setup="'+esc(person.id)+'" data-person-name="'+esc(person.name)+'">'+icon('smartphone')+'Set up an iPhone</button></div>'+
+    (rows?'<ul class="device-list">'+rows+'</ul>':'<p class="muted device-empty">Blocks known scam websites on '+esc(person.name)+'\u2019s iPhone or iPad. Only blocked scam sites are shared with you; normal browsing is never recorded.</p>');
+}
+async function deviceRequest(body) {
+  const {data,error}=await sb.auth.getSession();
+  if (error || !data.session) throw new Error('Please sign in again.');
+  const response=await fetch('/api/device-pair',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify(body)});
+  const result=await response.json().catch(()=>({}));
+  if (!response.ok) throw Object.assign(new Error(typeof result.error==='string'?result.error:'We couldn\u2019t update device protection. Please try again.'),{reason:result.reason});
+  return result;
+}
+async function startDeviceSetup(button) {
+  const epoch=state.epoch, name=button.dataset.personName;
+  button.disabled=true;
+  try {
+    const result=await deviceRequest({action:'create',personId:button.dataset.deviceSetup});
+    if (epoch!==state.epoch) return;
+    $('device-intro').textContent='Send this link to '+name+'. They open it on their iPhone or iPad in Safari. It works for one hour and only once you\u2019ve both agreed to turn protection on.';
+    $('device-link').value=result.setupUrl;
+    message('device-message');
+    $('share-device-link').hidden=typeof navigator.share!=='function';
+    showDialog('device-dialog');
+    await loadView();
+  } catch (error) {
+    if (epoch!==state.epoch) return;
+    if (error.reason==='plan') { toast(error.message); await openUpgrade(); }
+    else toast(error.message);
+  } finally { button.disabled=false; }
+}
+async function removeDevice(button) {
+  const epoch=state.epoch;
+  if (!confirm('Remove '+button.dataset.deviceLabel+'? Proteva will stop blocking scam sites on it. To finish, remove \u201cProteva Protection\u201d in the iPhone\u2019s Settings \u203a General \u203a VPN & Device Management.')) return;
+  button.disabled=true;
+  try {
+    await deviceRequest({action:'remove',installationId:button.dataset.deviceRemove});
+    if (epoch!==state.epoch) return;
+    toast('Device removed. Remember to remove the profile from the iPhone too.');
+    await loadView();
+  } catch (error) { if (epoch===state.epoch) { toast(error.message); button.disabled=false; } }
+}
+async function copyDeviceLink() {
+  try { await navigator.clipboard.writeText($('device-link').value); message('device-message','Link copied.','success'); }
+  catch { $('device-link').select(); message('device-message','Select the link above and copy it.'); }
+}
+async function shareDeviceLink() {
+  try { await navigator.share({title:'Proteva protection',text:'Here\u2019s the link to turn on Proteva scam-site protection on your iPhone:',url:$('device-link').value}); }
+  catch (error) { if (error.name!=='AbortError') message('device-message','Sharing was unavailable. You can copy the link instead.'); }
 }
 async function profileHtml() {
   const people = await members();
@@ -715,6 +783,8 @@ document.addEventListener('click', async event => {
     if (button.dataset.checkPerson) { suggestedPerson=button.dataset.checkPerson; await navigate('checker'); }
     if (button.dataset.close) closeDialog(button.dataset.close);
     if (button.dataset.notifyPlan) await notifyPlan(button);
+    if (button.dataset.deviceSetup) await startDeviceSetup(button);
+    if (button.dataset.deviceRemove) await removeDevice(button);
     if (button.dataset.password) {
       const input=$(button.dataset.password), show=input.type==='password';
       input.type=show?'text':'password';
@@ -753,6 +823,8 @@ $('simulation-form').addEventListener('submit',simulate);
 $('checker-form').addEventListener('submit',checkScam);
 $('copy-conversation').addEventListener('click',copyConversation);
 $('share-conversation').addEventListener('click',shareConversation);
+$('copy-device-link').addEventListener('click',copyDeviceLink);
+$('share-device-link').addEventListener('click',shareDeviceLink);
 document.addEventListener('change',event=>{ if (event.target.matches('[data-followup]')) setFollowup(event.target); });
 $('checker-input').addEventListener('input',()=>{ $('checker-count').textContent=$('checker-input').value.length.toLocaleString()+' / 4,000 characters'; scheduleLinkPreview(); });
 // ---- Scam checker: photo attachment ----

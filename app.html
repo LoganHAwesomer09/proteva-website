@@ -158,6 +158,14 @@
   <div id="upgrade-message" class="message" role="status" hidden></div>
   <div class="upgrade-plans" id="upgrade-plans"></div>
 </dialog>
+<dialog id="device-dialog" aria-labelledby="device-title">
+  <div class="dialog-head"><h2 id="device-title">Set up their iPhone</h2><button class="icon-btn" type="button" data-close="device-dialog" aria-label="Close device setup" title="Close"><i data-lucide="x"></i></button></div>
+  <p class="page-sub" id="device-intro"></p>
+  <div class="field"><label for="device-link">Setup link</label><input id="device-link" readonly></div>
+  <ol class="device-steps"><li>Send the link by text or email, or open it together.</li><li>On their iPhone, open it in Safari, read it together, and tap <strong>Download protection</strong>.</li><li>Install it in <strong>Settings</strong> &rsaquo; <strong>Profile Downloaded</strong>.</li><li>Open <strong>scam-test.getproteva.com</strong> on their iPhone. It should not load, and a test block appears here.</li></ol>
+  <div id="device-message" class="message" role="status" hidden></div>
+  <div class="dialog-actions"><button class="btn btn-secondary" type="button" id="copy-device-link"><i data-lucide="copy"></i>Copy link</button><button class="btn btn-primary" type="button" id="share-device-link" hidden><i data-lucide="share-2"></i>Send link</button></div>
+</dialog>
 <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">Remove family member?</h2><p id="delete-description" class="page-sub"></p><div id="delete-message" class="message" role="alert" hidden></div><div class="dialog-actions"><button class="btn btn-secondary" data-close="delete-dialog">Keep member</button><button class="btn btn-danger" id="delete-confirm">Remove member</button></div></dialog>
 <dialog id="simulation-dialog" aria-labelledby="simulation-title"><form id="simulation-form"><h2 id="simulation-title">Explore a sample event</h2><p class="page-sub">See how Proteva will explain a threat. This creates a clearly labeled demonstration, not a real device event.</p><div id="simulation-message" class="message" role="alert" hidden></div><div class="field"><label for="simulation-person">Family member</label><select id="simulation-person" required></select></div><div class="dialog-actions"><button class="btn btn-secondary" type="button" data-close="simulation-dialog">Cancel</button><button class="btn btn-primary" id="simulation-btn">Create sample</button></div></form></dialog>
 <dialog id="onboarding-dialog" class="onboarding" aria-labelledby="onboarding-title">

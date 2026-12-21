@@ -2,6 +2,12 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": false,
+  "rewrites": [
+    {
+      "source": "/dns-query/:token",
+      "destination": "/api/dns-query?token=:token"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

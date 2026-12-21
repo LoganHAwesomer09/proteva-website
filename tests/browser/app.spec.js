@@ -462,3 +462,49 @@ for (const width of [1440,1024,768,430,375]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('caregivers can create an iPhone setup link, see its status, and remove a device',async({page})=>{
+  const db=await setup(page); await page.goto('/app.html');
+  await openView(page,'family');
+  await page.locator('#member-list [data-person]').click();
+  await expect(page.locator('#person-content')).toContainText('normal browsing is never recorded');
+  await page.locator('[data-device-setup]').click();
+  await expect(page.locator('#device-dialog')).toBeVisible();
+  await expect(page.locator('#device-link')).toHaveValue(/^https:\/\/getproteva\.com\/setup\.html#c{43}$/);
+  await expect(page.locator('#device-intro')).toContainText('Rose');
+  expect(db.pairRequests[0]).toEqual({action:'create',personId:db.people[0].id});
+  expect((await new AxeBuilder({page}).include('#device-dialog').analyze()).violations).toEqual([]);
+  await page.locator('[data-close="device-dialog"]').click();
+  await expect(page.locator('.device')).toContainText('Waiting for setup');
+  db.devices[0].activated_at=new Date().toISOString(); db.devices[0].last_seen_at=db.devices[0].activated_at;
+  await openView(page,'family'); await page.locator('#member-list [data-person]').click();
+  await expect(page.locator('.device')).toContainText('Protected');
+  await expect(page.locator('.person-header .pill')).toHaveText('Scam-site protection on');
+  page.once('dialog',dialog=>dialog.accept());
+  await page.locator('[data-device-remove]').click();
+  await expect(page.locator('.device')).toHaveCount(0);
+  expect(db.pairRequests[1]).toEqual({action:'remove',installationId:db.devices[0].id});
+});
+test('Free accounts are offered plans instead of a setup link',async({page})=>{
+  const db=await setup(page); db.pairResponse={status:403,body:{reason:'plan',error:'Device protection is included with the Home, Family and Shield plans.'}};
+  await page.goto('/app.html');
+  await openView(page,'family');
+  await page.locator('#member-list [data-person]').click();
+  await page.locator('[data-device-setup]').click();
+  await expect(page.locator('#upgrade-dialog')).toBeVisible();
+  await expect(page.locator('#device-dialog')).not.toBeVisible();
+  await expect(page.locator('#toast')).toContainText('Home, Family and Shield');
+});
+test('the loved one setup page needs the full link and their consent',async({page})=>{
+  await page.goto('/setup.html');
+  await expect(page.locator('#setup-missing')).toBeVisible();
+  await expect(page.locator('#setup-form')).toBeHidden();
+  await page.goto('/setup.html#'+'d'.repeat(43));
+  await page.reload();
+  await expect(page.locator('#setup-form')).toBeVisible();
+  await expect(page.locator('#setup-button')).toBeDisabled();
+  await page.locator('#setup-consent').check();
+  await expect(page.locator('#setup-button')).toBeEnabled();
+  await expect(page.locator('#setup-code')).toHaveValue('d'.repeat(43));
+  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+});

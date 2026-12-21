@@ -322,6 +322,21 @@ dialog .page-sub { font-size: 14px; margin-bottom: 24px; }
 .loved-one h1 { font-size: 32px; }
 .loved-one section { padding: 28px 0; border-top: 1px solid var(--line); }
 .loved-one p { margin-top: 14px; font-size: 17px; }
+.device-list { list-style: none; margin: 0 0 28px; padding: 0; display: grid; gap: 10px; }
+.device { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.device > div { flex: 1; min-width: 0; }
+.device p { font-size: 13px; }
+.device-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--mint); color: var(--brand-deep); flex-shrink: 0; }
+.device-empty { margin-bottom: 8px; overflow-wrap: anywhere; }
+.device strong { overflow-wrap: anywhere; }
+.device-steps { margin: 12px 0 4px; padding-left: 20px; color: var(--muted); font-size: 14px; }
+.device-steps li { padding: 3px 0; }
+#device-link { font-size: 13px; }
+.setup-page ul, .setup-page ol { margin: 14px 0 0; padding-left: 22px; font-size: 17px; }
+.setup-page li { padding: 4px 0; }
+.setup-page form { margin-top: 16px; }
+.setup-page .consent { font-size: 16px; }
+main.setup-page:not(.loved-one) { max-width: 640px; margin: auto; padding: 48px 24px; }
 @media (max-width: 1100px) {
   .main { padding-inline: 28px; }
   .dashboard-columns { grid-template-columns: minmax(0,1fr); }

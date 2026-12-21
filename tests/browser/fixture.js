@@ -4,7 +4,7 @@ export function event(id,tag='stopped',resolved=false) {
   return {id:String(id),user_id:user.id,person_id:person.id,text:'Sample event '+id,icon:'shield-check',tag,resolved,created_at:new Date(Date.now()-id*60000).toISOString(),detail_why:'A suspicious request appeared.',detail_did:'The request was stopped in this sample.',detail_actions:'No action needed for this sample.'};
 }
 export async function setup(page,options={}) {
-  const db={user:{...user},people:options.empty?[]:[{...person}],activity:options.empty?[]:[event(1),event(2,'attention'),event(3,'stopped',true)],checks:[],checkerRequests:[],historySaveFail:false,fail:null,writes:0,signupConfirmation:false,checkerFail:false,checkerMalformed:false,waitlistFail:false,signedOut:false,usage:{plan:'free',plan_name:'Free',daily_limit:5,used_today:0,unlimited:false},usageFail:false,interest:[],memberLimit:null,plans:[{plan:'free',display_name:'Free',daily_checks:5,monthly_price_cents:null,family_members:1,unlimited:false,devices_per_person:0},{plan:'home',display_name:'Home',daily_checks:25,monthly_price_cents:1000,family_members:2,unlimited:false,devices_per_person:2},{plan:'family',display_name:'Family',daily_checks:50,monthly_price_cents:2000,family_members:5,unlimited:false,devices_per_person:3},{plan:'shield',display_name:'Shield',daily_checks:300,monthly_price_cents:3500,family_members:10,unlimited:true,devices_per_person:5}]};
+  const db={user:{...user},people:options.empty?[]:[{...person}],activity:options.empty?[]:[event(1),event(2,'attention'),event(3,'stopped',true)],checks:[],checkerRequests:[],historySaveFail:false,fail:null,writes:0,signupConfirmation:false,checkerFail:false,checkerMalformed:false,waitlistFail:false,signedOut:false,usage:{plan:'free',plan_name:'Free',daily_limit:5,used_today:0,unlimited:false},usageFail:false,interest:[],memberLimit:null,devices:[],pairRequests:[],pairResponse:null,plans:[{plan:'free',display_name:'Free',daily_checks:5,monthly_price_cents:null,family_members:1,unlimited:false,devices_per_person:0},{plan:'home',display_name:'Home',daily_checks:25,monthly_price_cents:1000,family_members:2,unlimited:false,devices_per_person:2},{plan:'family',display_name:'Family',daily_checks:50,monthly_price_cents:2000,family_members:5,unlimited:false,devices_per_person:3},{plan:'shield',display_name:'Shield',daily_checks:300,monthly_price_cents:3500,family_members:10,unlimited:true,devices_per_person:5}]};
   const session={access_token:'test-access-token',refresh_token:'test-refresh-token',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,token_type:'bearer',user};
   if (!options.signedOut) await page.addInitScript(({session})=>{
     localStorage.setItem('sb-njjhioejdqjwpeblrewb-auth-token',JSON.stringify(session));
@@ -42,6 +42,7 @@ export async function setup(page,options={}) {
       row.followed_up_at=completed?(row.followed_up_at || new Date().toISOString()):null;
       return send(200,[{id:row.id,followed_up_at:row.followed_up_at}]);
     }
+    if (table==='device_installations') return send(200,db.devices.filter(d=>d.person_id===url.searchParams.get('person_id')?.slice(3) && !d.revoked_at));
     let rows=table==='protected_people'?db.people:table==='scam_checks'?db.checks:db.activity;
     let filtered=rows.filter(row=>[...url.searchParams].every(([key,value])=>{
       if (value.startsWith('eq.')) return String(row[key])===value.slice(3);
@@ -81,6 +82,15 @@ export async function setup(page,options={}) {
       db.checks.push(check);
     }
     return route.fulfill({status:db.checkerFail?503:200,contentType:'application/json',body:JSON.stringify(db.checkerFail?{error:'Unavailable'}:db.checkerMalformed?{result:{verdict:'safe',headline:12}}:{result,historySaved:!db.historySaveFail,check,links:db.links})});
+  });
+  await page.route('**/api/device-pair',async route=>{
+    if (!route.request().headers().authorization) throw new Error('Missing bearer auth');
+    const body=route.request().postDataJSON(); db.pairRequests.push(body);
+    if (db.pairResponse) return route.fulfill({status:db.pairResponse.status,contentType:'application/json',body:JSON.stringify(db.pairResponse.body)});
+    if (body.action==='remove') { const d=db.devices.find(x=>x.id===body.installationId); if (d) d.revoked_at=new Date().toISOString(); return route.fulfill({status:200,contentType:'application/json',body:'{"removed":true}'}); }
+    const expires=new Date(Date.now()+3600000).toISOString();
+    db.devices.push({id:crypto.randomUUID(),person_id:body.personId,label:'iPhone',created_at:new Date().toISOString(),activated_at:null,last_seen_at:null,setup_expires_at:expires});
+    return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({setupUrl:'https://getproteva.com/setup.html#'+'c'.repeat(43),expiresAt:expires})});
   });
   return db;
 }

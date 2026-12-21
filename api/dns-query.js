@@ -1,0 +1,65 @@
+// Vercel entry point for the scam-site filter. The filter itself lives in resolver/
+// and uses only web-standard APIs so it can move to other hosting unchanged.
+// iPhones reach this as /dns-query/<credential> (see the rewrite in vercel.json).
+import { createResolver } from '../resolver/handler.js';
+import { createPolicy, parseList } from '../resolver/policy.js';
+import { deviceStore, blockedActivity } from '../lib/device.js';
+
+const LIST_SOURCES = ['/device-blocklist.txt', 'https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt'];
+const REFRESH_MS = 6 * 3600000;
+let policy = createPolicy(); // test address only, until the scam list has loaded
+let loadedAt = 0, loading = null;
+
+async function loadList(origin) {
+  for (const source of LIST_SOURCES) {
+    try {
+      const response = await fetch(new URL(source, origin), { signal: AbortSignal.timeout(15000) });
+      if (!response.ok) continue;
+      const list = parseList(await response.text());
+      if (list.size) return list;
+    } catch { /* try the next source */ }
+  }
+  return null;
+}
+function getPolicy(origin) {
+  if (!loading && Date.now() - loadedAt > REFRESH_MS) {
+    loading = loadList(origin).then(list => {
+      if (list) { policy = createPolicy(list); loadedAt = Date.now(); }
+      else loadedAt = Date.now() - REFRESH_MS + 300000; // retry in five minutes
+    }).finally(() => { loading = null; });
+  }
+  // The first lookups after a cold start wait briefly for the list, then go ahead.
+  if (!loadedAt && loading) return Promise.race([loading.then(() => policy), new Promise(resolve => setTimeout(() => resolve(policy), 2500))]);
+  return policy;
+}
+
+let resolver = null;
+function resolverFor(store, origin) {
+  resolver ??= createResolver({
+    getPolicy: () => getPolicy(origin),
+    async findInstallation(hash) {
+      const { data, error } = await store.from('device_installations').select('id,user_id,person_id,revoked_at,activated_at').eq('token_hash', hash).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    async touch(installation) {
+      const time = new Date().toISOString();
+      await store.from('device_installations').update(installation.activated_at ? { last_seen_at: time } : { last_seen_at: time, activated_at: time }).eq('id', installation.id);
+      installation.activated_at ??= time;
+    },
+    async recordBlock(installation, decision, eventKey) {
+      const { error } = await store.from('activity').insert(blockedActivity(installation, decision, eventKey));
+      if (error && error.code !== '23505') throw error;
+    }
+  });
+  return resolver;
+}
+
+async function handle(request) {
+  const store = deviceStore();
+  if (!store) return new Response('Not available', { status: 503 });
+  const url = new URL(request.url);
+  return resolverFor(store, url.origin)(request, url.searchParams.get('token'));
+}
+export const GET = handle;
+export const POST = handle;

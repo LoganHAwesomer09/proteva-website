@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proteva | Turn on protection</title><meta name="theme-color" content="#1D9E75"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/assets/styles.css"><script type="module" src="/assets/setup.js"></script></head>
+<body><main class="loved-one setup-page"><a class="logo" href="/" aria-label="Proteva home"><img src="/assets/proteva-icon.svg" alt=""><span>Pro<em>teva</em></span></a>
+<header><p class="eyebrow">For you, with you</p><h1>Turn on scam-site protection</h1><p>Someone who cares about you set this up. Please read it, and only turn it on if you&rsquo;re comfortable.</p></header>
+<section><h2>What it does</h2><ul><li>Stops known scam and phishing websites from opening on this iPhone or iPad.</li><li>Tells your family member when a scam website was stopped, and the name of that website.</li></ul></section>
+<section><h2>What it doesn&rsquo;t do</h2><ul><li>It doesn&rsquo;t record the websites you visit. Only blocked scam sites are shared.</li><li>It can&rsquo;t read your messages, email, photos, passwords or apps.</li><li>It doesn&rsquo;t install an app. It&rsquo;s a small Apple setting you can remove any time.</li></ul></section>
+<section id="setup-install">
+  <h2>Turn it on</h2>
+  <div id="setup-missing" class="message error" role="alert" hidden>This setup link isn&rsquo;t complete. Open the full link your family member sent you, or ask them for a new one.</div>
+  <form id="setup-form" method="post" action="/api/device-profile" hidden>
+    <input type="hidden" name="code" id="setup-code">
+    <label class="consent"><input type="checkbox" id="setup-consent"><span>I understand what this does, and I want to turn it on.</span></label>
+    <button class="btn btn-primary full" type="submit" id="setup-button" disabled>Download protection</button>
+    <p class="help-text">Works on iPhone and iPad. Open this page in Safari. The link works for one hour.</p>
+  </form>
+</section>
+<section><h2>After you tap Download</h2><ol class="setup-steps">
+  <li>Tap <strong>Allow</strong>, then <strong>Close</strong>.</li>
+  <li>Open <strong>Settings</strong>. Near the top, tap <strong>Profile Downloaded</strong>.</li>
+  <li>Tap <strong>Install</strong>, enter your passcode, and tap <strong>Install</strong> again. Apple may say the profile is &ldquo;Not Verified&rdquo;; that&rsquo;s expected while Proteva is being tested.</li>
+  <li>To check it&rsquo;s working, open <strong>scam-test.getproteva.com</strong> in Safari. It should not open, and your family member will see that the test site was stopped.</li>
+</ol></section>
+<section><h2>Turning it off</h2><p>Open <strong>Settings</strong> &rsaquo; <strong>General</strong> &rsaquo; <strong>VPN &amp; Device Management</strong> &rsaquo; <strong>Proteva Protection</strong>, and tap <strong>Remove Profile</strong>. Your iPhone goes straight back to normal.</p></section>
+<footer class="support"><h2>A real person can help</h2><p><a href="mailto:hello@getproteva.com">hello@getproteva.com</a></p></footer>
+</main></body></html>
