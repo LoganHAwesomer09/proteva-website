@@ -4,7 +4,7 @@ export function event(id,tag='stopped',resolved=false) {
   return {id:String(id),user_id:user.id,person_id:person.id,text:'Sample event '+id,icon:'shield-check',tag,resolved,created_at:new Date(Date.now()-id*60000).toISOString(),detail_why:'A suspicious request appeared.',detail_did:'The request was stopped in this sample.',detail_actions:'No action needed for this sample.'};
 }
 export async function setup(page,options={}) {
-  const db={user:{...user},people:options.empty?[]:[{...person}],activity:options.empty?[]:[event(1),event(2,'attention'),event(3,'stopped',true)],checks:[],checkerRequests:[],historySaveFail:false,fail:null,writes:0,signupConfirmation:false,checkerFail:false,checkerMalformed:false,waitlistFail:false,signedOut:false,usage:{plan:'free',plan_name:'Free',daily_limit:10,used_today:0},usageFail:false,interest:[],plans:[{plan:'free',display_name:'Free',daily_checks:10,monthly_price_cents:null,family_members:null},{plan:'home',display_name:'Home',daily_checks:25,monthly_price_cents:1000,family_members:2},{plan:'family',display_name:'Family',daily_checks:50,monthly_price_cents:2000,family_members:5},{plan:'shield',display_name:'Shield',daily_checks:100,monthly_price_cents:3500,family_members:10}]};
+  const db={user:{...user},people:options.empty?[]:[{...person}],activity:options.empty?[]:[event(1),event(2,'attention'),event(3,'stopped',true)],checks:[],checkerRequests:[],historySaveFail:false,fail:null,writes:0,signupConfirmation:false,checkerFail:false,checkerMalformed:false,waitlistFail:false,signedOut:false,usage:{plan:'free',plan_name:'Free',daily_limit:5,used_today:0,unlimited:false},usageFail:false,interest:[],memberLimit:null,plans:[{plan:'free',display_name:'Free',daily_checks:5,monthly_price_cents:null,family_members:1,unlimited:false},{plan:'home',display_name:'Home',daily_checks:25,monthly_price_cents:1000,family_members:2,unlimited:false},{plan:'family',display_name:'Family',daily_checks:50,monthly_price_cents:2000,family_members:5,unlimited:false},{plan:'shield',display_name:'Shield',daily_checks:300,monthly_price_cents:3500,family_members:10,unlimited:true}]};
   const session={access_token:'test-access-token',refresh_token:'test-refresh-token',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,token_type:'bearer',user};
   if (!options.signedOut) await page.addInitScript(({session})=>{
     localStorage.setItem('sb-njjhioejdqjwpeblrewb-auth-token',JSON.stringify(session));
@@ -48,6 +48,8 @@ export async function setup(page,options={}) {
       if (value.startsWith('gte.')) return row[key]>=value.slice(4);
       return true;
     }));
+    if (method==='POST' && table==='protected_people' && Number.isInteger(db.memberLimit) && db.people.length>=db.memberLimit)
+      return send(400,{code:'P0001',message:'Your Free plan includes up to '+db.memberLimit+' family member.',hint:'family_member_limit',details:null});
     if (method==='POST') {
       db.writes++; const body=req.postDataJSON();
       for (const item of Array.isArray(body)?body:[body]) rows.push({id:crypto.randomUUID(),created_at:new Date().toISOString(),...item});

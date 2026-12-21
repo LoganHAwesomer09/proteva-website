@@ -32,6 +32,7 @@ export function dateLabel(value, time = false) {
   return date.toLocaleString(undefined, time ? {hour:'numeric',minute:'2-digit'} : {month:'long',day:'numeric',year:'numeric'});
 }
 export function errorText(error, fallback) {
+  if (error?.hint === 'family_member_limit' && typeof error.message === 'string' && error.message.length <= 120) return error.message + ' To add more, choose a larger plan under "Get more checks."';
   if (error?.code === '42703' || error?.code === 'PGRST204') return 'Some profile fields are not available yet. Please contact support so we can finish setting up your account.';
   if (error?.status === 401 || error?.code === 'PGRST301') return 'Your session has expired. Please sign out and sign in again.';
   return fallback;

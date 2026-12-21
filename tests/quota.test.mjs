@@ -32,8 +32,12 @@ async function database(t) {
       ('${fresh}', now() - interval '1 hour'),
       ('${fresh2}', now() - interval '2 hours'),
       ('${anonymous}', now() - interval '30 days');
+    create table public.protected_people (id uuid primary key default gen_random_uuid(), user_id uuid not null, name text);
+    alter table public.protected_people enable row level security;
+    create policy people_owner on public.protected_people for all to authenticated
+      using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
   `);
-  for (const name of ['20261110180000_scam_check_quotas.sql','20261110190000_plan_based_check_limits.sql'])
+  for (const name of ['20261110180000_scam_check_quotas.sql','20261110190000_plan_based_check_limits.sql','20261220190000_plan_limits_update.sql'])
     await db.exec(await readFile(new URL('../supabase/migrations/'+name,import.meta.url),'utf8'));
   return db;
 }
@@ -49,10 +53,10 @@ const claim=async db=>(await db.query('select * from public.claim_scam_check()')
 test('established free accounts get their daily allowance, then a clear account-limit denial',async t=>{
   const db=await database(t);
   await as(db,established);
-  for (let i=1;i<=10;i++) {
+  for (let i=1;i<=5;i++) {
     const row=await claim(db);
     assert.equal(row.allowed,true);
-    assert.equal(row.remaining,10-i);
+    assert.equal(row.remaining,5-i);
     assert.equal(row.limit_reason,null);
   }
   const denied=await claim(db);
@@ -62,11 +66,12 @@ test('established free accounts get their daily allowance, then a clear account-
   assert.equal(denied.resets_at.getTime(),midnight.getTime());
   await owner(db);
   // The denied attempt did not use up project capacity.
-  assert.equal((await db.query('select checks from public.scam_check_daily_totals')).rows[0].checks,10);
+  assert.equal((await db.query('select checks from public.scam_check_daily_totals')).rows[0].checks,5);
 });
 
 test('accounts created in the last day get a smaller allowance',async t=>{
   const db=await database(t);
+  await db.exec("update public.scam_check_plans set daily_checks = 10 where plan = 'free'");
   await as(db,fresh);
   for (let i=0;i<5;i++) assert.equal((await claim(db)).allowed,true);
   assert.equal((await claim(db)).limit_reason,'account');
@@ -189,7 +194,7 @@ test('the usage summary reports plan, limit and today\'s count without using a c
   await as(db,established);
   const usage=async()=>(await db.query('select * from public.get_scam_check_usage()')).rows[0];
   let row=await usage();
-  assert.deepEqual([row.plan,row.plan_name,row.daily_limit,row.used_today],['free','Free',10,0]);
+  assert.deepEqual([row.plan,row.plan_name,row.daily_limit,row.used_today,row.unlimited],['free','Free',5,0,false]);
   await claim(db); await claim(db);
   row=await usage(); await usage();
   assert.equal(row.used_today,2);
@@ -201,7 +206,7 @@ test('the usage summary reports plan, limit and today\'s count without using a c
   await db.exec(`insert into public.account_plans values ('${fresh}','shield',now())`);
   await as(db,fresh);
   row=await usage();
-  assert.deepEqual([row.plan_name,row.daily_limit],['Shield',100]);
+  assert.deepEqual([row.plan_name,row.daily_limit,row.unlimited],['Shield',300,true]);
   await owner(db);
   assert.equal((await db.query('select sum(checks)::int as n from public.scam_check_usage')).rows[0].n,2);
   await as(db,anonymous,{is_anonymous:true});
@@ -213,8 +218,9 @@ test('the usage summary reports plan, limit and today\'s count without using a c
 test('plan details are public, but caregivers can only record their own interest in paid plans',async t=>{
   const db=await database(t);
   await db.exec('reset role; set role anon;');
-  const plans=(await db.query('select plan,daily_checks,monthly_price_cents from public.scam_check_plans order by sort_order')).rows;
-  assert.deepEqual(plans.map(p=>[p.plan,p.daily_checks,p.monthly_price_cents]),[['free',10,null],['home',25,1000],['family',50,2000],['shield',100,3500]]);
+  const plans=(await db.query('select plan,daily_checks,monthly_price_cents,family_members,unlimited from public.scam_check_plans order by sort_order')).rows;
+  assert.deepEqual(plans.map(p=>[p.plan,p.daily_checks,p.monthly_price_cents,p.family_members,p.unlimited]),
+    [['free',5,null,1,false],['home',25,1000,2,false],['family',50,2000,5,false],['shield',300,3500,10,true]]);
   await assert.rejects(db.query("insert into public.plan_interest (plan) values ('family')"),/permission denied/i);
   await as(db,established);
   await db.query("insert into public.plan_interest (plan) values ('family')");
@@ -226,4 +232,51 @@ test('plan details are public, but caregivers can only record their own interest
   assert.equal((await db.query('select * from public.plan_interest')).rows.length,0);
   await as(db,established);
   assert.deepEqual((await db.query('select plan from public.plan_interest')).rows,[{plan:'family'}]);
+});
+
+test('unlimited plans skip the project-wide cap but keep a fair-use ceiling and the off switch',async t=>{
+  const db=await database(t);
+  await db.exec(`update public.scam_check_limits set project_daily = 2;
+    update public.scam_check_plans set daily_checks = 4 where plan = 'shield';
+    insert into public.account_plans (user_id, plan) values ('${established}','shield')`);
+  await as(db,other);
+  for (let i=0;i<2;i++) assert.equal((await claim(db)).allowed,true);
+  assert.equal((await claim(db)).limit_reason,'project');
+  await as(db,established);
+  for (let i=0;i<4;i++) assert.equal((await claim(db)).allowed,true);
+  assert.equal((await claim(db)).limit_reason,'account');
+  await owner(db);
+  assert.equal((await db.query('select checks from public.scam_check_daily_totals')).rows[0].checks,6);
+  await db.exec(`update public.scam_check_limits set project_daily = 0; delete from public.scam_check_usage`);
+  await as(db,established);
+  assert.equal((await claim(db)).limit_reason,'project');
+});
+
+test('each plan limits how many family members can be added, per account',async t=>{
+  const db=await database(t);
+  const add=(user,name)=>db.query('insert into public.protected_people (user_id,name) values ($1,$2)',[user,name]);
+  await as(db,established);
+  await add(established,'Rose');
+  await assert.rejects(add(established,'Walter'),err=>/Free plan includes up to 1 family member\./.test(err.message) && err.hint==='family_member_limit');
+  await as(db,other);
+  await add(other,'Their mom');
+  await owner(db);
+  await db.exec(`insert into public.account_plans (user_id, plan) values ('${established}','home')`);
+  await as(db,established);
+  await add(established,'Walter');
+  await assert.rejects(add(established,'June'),/Home plan includes up to 2 family members\./);
+  // Moving to a smaller plan keeps existing members but blocks new ones.
+  await owner(db);
+  await db.exec(`delete from public.account_plans where user_id = '${established}'`);
+  assert.equal((await db.query('select count(*)::int as n from public.protected_people where user_id=$1',[established])).rows[0].n,2);
+  await as(db,established);
+  await assert.rejects(add(established,'June'),/Free plan/);
+  await db.query('delete from public.protected_people where user_id=$1',[established]);
+  await add(established,'June');
+  // A plan without a member limit allows any number, and signed-in users cannot call the check directly.
+  await owner(db);
+  await db.exec("update public.scam_check_plans set family_members = null where plan = 'free'");
+  await as(db,other);
+  await add(other,'Second');
+  await assert.rejects(db.query('select public.enforce_family_member_limit()'),/permission denied|trigger functions/i);
 });

@@ -125,12 +125,14 @@ Every paid check first claims a slot through the `claim_scam_check` database fun
 
 Each account's daily allowance comes from its subscription plan (`scam_check_plans`; edit `daily_checks` in the table editor):
 
-| Plan | Checks per day | Price shown |
-| --- | --- | --- |
-| Free | 10 | none |
-| Home | 25 | $10 / month |
-| Family | 50 | $20 / month |
-| Shield | 100 | $35 / month |
+| Plan | Checks per day | Family members | Price shown |
+| --- | --- | --- | --- |
+| Free | 5 | 1 | none |
+| Home | 25 | 2 | $10 / month |
+| Family | 50 | 5 | $20 / month |
+| Shield | Unlimited (300 fair-use ceiling) | 10 | $35 / month |
+
+`supabase/migrations/20261220190000_plan_limits_update.sql` (December 20, 2026) set these values. Plans with `unlimited = true` are shown as "Unlimited", still stop at `daily_checks` as a quiet fair-use ceiling, and are not stopped by `project_daily` unless it is 0 (the owner's off switch). The family-member limit is enforced by a database trigger when a member is added. Members added before a limit applied, or before a move to a smaller plan, are kept; only new additions are refused. A plan with an empty `family_members` value has no limit.
 
 Accounts are on Free unless `account_plans` has a row for them. Browsers cannot read or change `account_plans`. Until billing is connected, put someone on a plan from the Supabase SQL Editor, for example `insert into public.account_plans (user_id, plan) values ('<user id>', 'family') on conflict (user_id) do update set plan = excluded.plan, updated_at = now();`. Delete the row to return them to Free.
 

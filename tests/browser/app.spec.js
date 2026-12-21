@@ -256,17 +256,17 @@ test('sidebar shows today\'s checks and updates after each check',async({page})=
   const db=await setup(page); await page.goto('/app.html'); await openView(page,'checker');
   const card=page.locator('#usage-card');
   await expect(card).toBeVisible();
-  await expect(page.locator('#usage-count')).toHaveText('10 of 10 left');
+  await expect(page.locator('#usage-count')).toHaveText('5 of 5 left');
   await expect(page.locator('#usage-plan')).toHaveText('Free plan');
   await expect(page.locator('#usage-reset')).toContainText('Resets at');
   await page.locator('#checker-input').fill('Your account is locked. Send a payment right away.');
   await page.locator('#checker-btn').click();
   await expect(page.locator('#checker-result')).toContainText('Verify this independently');
-  await expect(page.locator('#usage-count')).toHaveText('9 of 10 left');
+  await expect(page.locator('#usage-count')).toHaveText('4 of 5 left');
   await expect(page.locator('#usage-meter')).toHaveAttribute('aria-valuenow','1');
-  db.usage.used_today=10; db.checkerLimit='daily';
+  db.usage.used_today=5; db.checkerLimit='daily';
   await page.locator('#checker-btn').click();
-  await expect(page.locator('#usage-count')).toHaveText('All 10 used');
+  await expect(page.locator('#usage-count')).toHaveText('All 5 used');
   await expect(card).toHaveClass(/used-up/);
   await page.locator('#checker-result [data-action="upgrade"]').click();
   await expect(page.locator('#upgrade-dialog')).toBeVisible();
@@ -278,6 +278,9 @@ test('upgrade dialog lists plan limits and records interest without charging',as
   const dialog=page.locator('#upgrade-dialog');
   await expect(dialog).toContainText('25 scam checks a day');
   await expect(dialog).toContainText('$20 / month');
+  await expect(dialog.locator('.upgrade-plan').nth(0)).toContainText('5 scam checks a day · 1 family member');
+  await expect(dialog.locator('.upgrade-plan').nth(3)).toContainText('Unlimited scam checks · up to 10 family members');
+  await expect(dialog.locator('.upgrade-plan').nth(3)).not.toContainText('300');
   await expect(dialog.locator('.upgrade-plan.current')).toContainText('Free');
   await expect(dialog.locator('.upgrade-plan').nth(3)).toContainText('let you know');
   await dialog.locator('[data-notify-plan="family"]').click();
@@ -286,6 +289,22 @@ test('upgrade dialog lists plan limits and records interest without charging',as
   expect(db.interest).toEqual(['shield','family']);
   await dialog.locator('[data-close="upgrade-dialog"]').click();
   await expect(dialog).toBeHidden();
+});
+test('unlimited plans show checks used instead of a countdown',async({page})=>{
+  const db=await setup(page); db.usage={plan:'shield',plan_name:'Shield',daily_limit:300,used_today:12,unlimited:true};
+  await page.goto('/app.html');
+  await expect(page.locator('#usage-count')).toHaveText('Unlimited · 12 used');
+  await expect(page.locator('#usage-meter')).toHaveAttribute('aria-valuetext','12 checks used today');
+});
+test('adding a family member past the plan limit explains the limit and keeps the form',async({page})=>{
+  const db=await setup(page); db.memberLimit=1; await page.goto('/app.html'); await openView(page,'family');
+  await page.locator('#view-family [data-action="add-member"]').click();
+  await page.locator('#member-name').fill('Walter');
+  await page.locator('#member-form button[type="submit"]').click();
+  await expect(page.locator('#member-message')).toContainText('Your Free plan includes up to 1 family member.');
+  await expect(page.locator('#member-message')).toContainText('larger plan');
+  await expect(page.locator('#member-name')).toHaveValue('Walter');
+  expect(db.people).toHaveLength(1);
 });
 test('a usage failure hides the card without breaking the app',async({page})=>{
   const db=await setup(page); db.usageFail=true; await page.goto('/app.html');

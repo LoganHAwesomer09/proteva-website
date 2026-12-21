@@ -288,10 +288,11 @@ function renderUsage(row) {
   const limit=Math.max(0,row.daily_limit), used=Math.min(Math.max(0,row.used_today),limit), left=limit-used;
   state.plan=row.plan;
   $('usage-plan').textContent=(row.plan_name || 'Free')+' plan';
-  $('usage-count').textContent=left>0?left+' of '+limit+' left':'All '+limit+' used';
+  // Unlimited plans have a quiet fair-use ceiling; show the count, not a countdown.
+  $('usage-count').textContent=row.unlimited===true&&left>0?'Unlimited · '+used+' used':left>0?left+' of '+limit+' left':'All '+limit+' used';
   $('usage-meter').setAttribute('aria-valuemax',String(limit));
   $('usage-meter').setAttribute('aria-valuenow',String(used));
-  $('usage-meter').setAttribute('aria-valuetext',used+' of '+limit+' checks used today');
+  $('usage-meter').setAttribute('aria-valuetext',row.unlimited===true&&left>0?used+' checks used today':used+' of '+limit+' checks used today');
   $('usage-fill').style.width=(limit?Math.round(used/limit*100):100)+'%';
   $('usage-card').classList.toggle('used-up',left===0);
   const resets=new Date(row.resets_at);
@@ -343,7 +344,7 @@ async function openUpgrade() {
   showDialog('upgrade-dialog');
   try {
     const [plans,interest]=await Promise.all([
-      result(sb.from('scam_check_plans').select('plan,display_name,daily_checks,monthly_price_cents,family_members').order('sort_order')),
+      result(sb.from('scam_check_plans').select('plan,display_name,daily_checks,monthly_price_cents,family_members,unlimited').order('sort_order')),
       result(sb.from('plan_interest').select('plan').eq('user_id',state.user.id))
     ]);
     if (epoch!==state.epoch) return;
@@ -354,8 +355,9 @@ async function openUpgrade() {
         : plan.plan==='free'?''
         : asked.has(plan.plan)?'<span class="pill neutral">'+icon('check')+'We&rsquo;ll let you know</span>'
         : '<button class="btn btn-primary" type="button" data-notify-plan="'+esc(plan.plan)+'">Notify me</button>';
-      const members=Number.isInteger(plan.family_members)?' &middot; up to '+plan.family_members+' family members':'';
-      return '<article class="upgrade-plan'+(current?' current':'')+'"><div><h3>'+esc(plan.display_name)+(Number.isInteger(plan.monthly_price_cents)?' <span>'+esc(priceLabel(plan.monthly_price_cents))+'</span>':'')+'</h3><p><strong>'+esc(plan.daily_checks)+' scam checks a day</strong>'+members+'</p></div>'+action+'</article>';
+      const members=Number.isInteger(plan.family_members)?' &middot; '+(plan.family_members===1?'1 family member':'up to '+plan.family_members+' family members'):'';
+      const checks=plan.unlimited===true?'Unlimited scam checks':esc(plan.daily_checks)+' scam checks a day';
+      return '<article class="upgrade-plan'+(current?' current':'')+'"><div><h3>'+esc(plan.display_name)+(Number.isInteger(plan.monthly_price_cents)?' <span>'+esc(priceLabel(plan.monthly_price_cents))+'</span>':'')+'</h3><p><strong>'+checks+'</strong>'+members+'</p></div>'+action+'</article>';
     }).join('') || empty('Plans are not available right now','Please try again in a moment.');
     icons();
   } catch {
