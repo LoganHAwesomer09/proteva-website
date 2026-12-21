@@ -372,6 +372,34 @@ test('password confirmation and dark mode work across navigation and reload',asy
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
 });
+test('homepage pricing shows four plans, lifts on hover, and adds no buttons when signed out',async({page})=>{
+  await setup(page,{signedOut:true}); await page.goto('/');
+  const cards=page.locator('#pricing .plan');
+  await expect(cards).toHaveCount(4);
+  await expect(cards.nth(0)).toContainText('$0');
+  await expect(cards.nth(0)).toContainText('5 AI scam checks a day');
+  await page.waitForTimeout(300);
+  await expect(page.locator('#pricing .plan-action:visible')).toHaveCount(0);
+  await expect(page.locator('#pricing .plan.current')).toHaveCount(0);
+  await cards.nth(2).hover();
+  await expect.poll(()=>cards.nth(2).evaluate(el=>getComputedStyle(el).transform)).not.toBe('none');
+});
+test('signed-in homepage highlights the current plan and links larger plans to the app plan list',async({page})=>{
+  const db=await setup(page); db.usage={plan:'home',plan_name:'Home',daily_limit:25,used_today:0,unlimited:false};
+  await page.goto('/');
+  const current=page.locator('#pricing .plan.current');
+  await expect(current).toHaveAttribute('data-plan','home');
+  await expect(current).toContainText('Your current plan');
+  await expect(page.locator('#pricing [data-plan="free"] .plan-action')).toBeHidden();
+  const upgrade=page.locator('#pricing [data-plan="family"] .plan-action a');
+  await expect(upgrade).toHaveText('Upgrade to Family');
+  await expect(page.locator('#pricing [data-plan="shield"] .plan-action a')).toHaveText('Upgrade to Shield');
+  await upgrade.click();
+  await expect(page.locator('#upgrade-dialog')).toBeVisible();
+  await expect(page.locator('[data-notify-plan="family"]')).toBeFocused();
+  await expect(page.locator('#upgrade-dialog .upgrade-plan.current')).toContainText('Home');
+  expect(new URL(page.url()).search).toBe('');
+});
 test('homepage waitlist supports failure, retry and duplicate-submit protection',async({page})=>{
   const db=await setup(page,{signedOut:true}); db.waitlistFail=true;
   await page.goto('/');

@@ -410,10 +410,20 @@ async function enterApp(user, recovery = false) {
   $('settings-email').textContent=user.email || '';
   $('user-initial').textContent=initials(user.email);
   $('password').value='';
-  loadUsage();
+  const usage=loadUsage();
   await navigate(recovery?'settings':'dashboard',{focus:false});
   if (epoch!==state.epoch) return;
   if (recovery) { message('password-message','Choose your new password below.','success'); $('new-password').focus(); return; }
+  // Arriving from an "Upgrade to ..." button on the homepage opens the plan list.
+  const params=new URLSearchParams(location.search), wanted=params.get('plans');
+  if (params.has('plans')) {
+    history.replaceState(null,'',location.pathname+location.hash);
+    await usage;
+    if (epoch!==state.epoch) return;
+    await openUpgrade();
+    if (epoch===state.epoch && wanted) document.querySelector('[data-notify-plan="'+CSS.escape(wanted)+'"]')?.focus();
+    return;
+  }
   try {
     const {count} = await result(sb.from('protected_people').select('id',{count:'exact',head:true}).eq('user_id',user.id));
     let done=false; try { done=localStorage.getItem('proteva_onboarded:'+user.id)==='1'; } catch { /* Optional local preference. */ }
