@@ -344,7 +344,7 @@ async function openUpgrade() {
   showDialog('upgrade-dialog');
   try {
     const [plans,interest]=await Promise.all([
-      result(sb.from('scam_check_plans').select('plan,display_name,daily_checks,monthly_price_cents,family_members,unlimited').order('sort_order')),
+      result(sb.from('scam_check_plans').select('*').order('sort_order')),
       result(sb.from('plan_interest').select('plan').eq('user_id',state.user.id))
     ]);
     if (epoch!==state.epoch) return;
@@ -355,7 +355,8 @@ async function openUpgrade() {
         : plan.plan==='free'?''
         : asked.has(plan.plan)?'<span class="pill neutral">'+icon('check')+'We&rsquo;ll let you know</span>'
         : '<button class="btn btn-primary" type="button" data-notify-plan="'+esc(plan.plan)+'">Notify me</button>';
-      const members=Number.isInteger(plan.family_members)?' &middot; '+(plan.family_members===1?'1 family member':'up to '+plan.family_members+' family members'):'';
+      const members=(Number.isInteger(plan.family_members)?' &middot; '+(plan.family_members===1?'protects 1 loved one':'protects up to '+plan.family_members+' loved ones'):'')
+        +(Number.isInteger(plan.devices_per_person)&&plan.devices_per_person>0?' &middot; '+plan.devices_per_person+' devices each (planned)':'');
       const checks=plan.unlimited===true?'Unlimited scam checks':esc(plan.daily_checks)+' scam checks a day';
       return '<article class="upgrade-plan'+(current?' current':'')+'"><div><h3>'+esc(plan.display_name)+(Number.isInteger(plan.monthly_price_cents)?' <span>'+esc(priceLabel(plan.monthly_price_cents))+'</span>':'')+'</h3><p><strong>'+checks+'</strong>'+members+'</p></div>'+action+'</article>';
     }).join('') || empty('Plans are not available right now','Please try again in a moment.');

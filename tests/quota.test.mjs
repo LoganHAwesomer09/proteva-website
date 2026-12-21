@@ -37,7 +37,7 @@ async function database(t) {
     create policy people_owner on public.protected_people for all to authenticated
       using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
   `);
-  for (const name of ['20261110180000_scam_check_quotas.sql','20261110190000_plan_based_check_limits.sql','20261220190000_plan_limits_update.sql'])
+  for (const name of ['20261110180000_scam_check_quotas.sql','20261110190000_plan_based_check_limits.sql','20261220190000_plan_limits_update.sql','20261220210000_loved_ones_and_devices.sql'])
     await db.exec(await readFile(new URL('../supabase/migrations/'+name,import.meta.url),'utf8'));
   return db;
 }
@@ -218,9 +218,9 @@ test('the usage summary reports plan, limit and today\'s count without using a c
 test('plan details are public, but caregivers can only record their own interest in paid plans',async t=>{
   const db=await database(t);
   await db.exec('reset role; set role anon;');
-  const plans=(await db.query('select plan,daily_checks,monthly_price_cents,family_members,unlimited from public.scam_check_plans order by sort_order')).rows;
-  assert.deepEqual(plans.map(p=>[p.plan,p.daily_checks,p.monthly_price_cents,p.family_members,p.unlimited]),
-    [['free',5,null,1,false],['home',25,1000,2,false],['family',50,2000,5,false],['shield',300,3500,10,true]]);
+  const plans=(await db.query('select plan,daily_checks,monthly_price_cents,family_members,unlimited,devices_per_person from public.scam_check_plans order by sort_order')).rows;
+  assert.deepEqual(plans.map(p=>[p.plan,p.daily_checks,p.monthly_price_cents,p.family_members,p.unlimited,p.devices_per_person]),
+    [['free',5,null,1,false,0],['home',25,1000,2,false,2],['family',50,2000,5,false,3],['shield',300,3500,10,true,5]]);
   await assert.rejects(db.query("insert into public.plan_interest (plan) values ('family')"),/permission denied/i);
   await as(db,established);
   await db.query("insert into public.plan_interest (plan) values ('family')");
@@ -257,14 +257,14 @@ test('each plan limits how many family members can be added, per account',async 
   const add=(user,name)=>db.query('insert into public.protected_people (user_id,name) values ($1,$2)',[user,name]);
   await as(db,established);
   await add(established,'Rose');
-  await assert.rejects(add(established,'Walter'),err=>/Free plan includes up to 1 family member\./.test(err.message) && err.hint==='family_member_limit');
+  await assert.rejects(add(established,'Walter'),err=>/Free plan protects 1 loved one\./.test(err.message) && err.hint==='family_member_limit');
   await as(db,other);
   await add(other,'Their mom');
   await owner(db);
   await db.exec(`insert into public.account_plans (user_id, plan) values ('${established}','home')`);
   await as(db,established);
   await add(established,'Walter');
-  await assert.rejects(add(established,'June'),/Home plan includes up to 2 family members\./);
+  await assert.rejects(add(established,'June'),/Home plan protects up to 2 loved ones\./);
   // Moving to a smaller plan keeps existing members but blocks new ones.
   await owner(db);
   await db.exec(`delete from public.account_plans where user_id = '${established}'`);

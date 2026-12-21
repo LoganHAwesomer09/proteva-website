@@ -125,12 +125,14 @@ Every paid check first claims a slot through the `claim_scam_check` database fun
 
 Each account's daily allowance comes from its subscription plan (`scam_check_plans`; edit `daily_checks` in the table editor):
 
-| Plan | Checks per day | Family members | Price shown |
-| --- | --- | --- | --- |
-| Free | 5 | 1 | none |
-| Home | 25 | 2 | $10 / month |
-| Family | 50 | 5 | $20 / month |
-| Shield | Unlimited (300 fair-use ceiling) | 10 | $35 / month |
+| Plan | Checks per day | Loved ones (`family_members`) | Devices each (`devices_per_person`, planned) | Price shown |
+| --- | --- | --- | --- | --- |
+| Free | 5 | 1 | 0 | none |
+| Home | 25 | 2 | 2 | $10 / month |
+| Family | 50 | 5 | 3 | $20 / month |
+| Shield | Unlimited (300 fair-use ceiling) | 10 | 5 | $35 / month |
+
+"Loved ones" are the protected people (`protected_people` rows); the caregiver's own account is never counted. `devices_per_person` (added in `20261220210000_loved_ones_and_devices.sql`) is shown on plans only; it is not enforced until device pairing ships.
 
 `supabase/migrations/20261220190000_plan_limits_update.sql` (December 20, 2026) set these values. Plans with `unlimited = true` are shown as "Unlimited", still stop at `daily_checks` as a quiet fair-use ceiling, and are not stopped by `project_daily` unless it is 0 (the owner's off switch). The family-member limit is enforced by a database trigger when a member is added. Members added before a limit applied, or before a move to a smaller plan, are kept; only new additions are refused. A plan with an empty `family_members` value has no limit.
 

@@ -278,8 +278,10 @@ test('upgrade dialog lists plan limits and records interest without charging',as
   const dialog=page.locator('#upgrade-dialog');
   await expect(dialog).toContainText('25 scam checks a day');
   await expect(dialog).toContainText('$20 / month');
-  await expect(dialog.locator('.upgrade-plan').nth(0)).toContainText('5 scam checks a day · 1 family member');
-  await expect(dialog.locator('.upgrade-plan').nth(3)).toContainText('Unlimited scam checks · up to 10 family members');
+  await expect(dialog.locator('.upgrade-plan').nth(0)).toContainText('5 scam checks a day · protects 1 loved one');
+  await expect(dialog.locator('.upgrade-plan').nth(0)).not.toContainText('devices');
+  await expect(dialog.locator('.upgrade-plan').nth(1)).toContainText('protects up to 2 loved ones · 2 devices each (planned)');
+  await expect(dialog.locator('.upgrade-plan').nth(3)).toContainText('Unlimited scam checks · protects up to 10 loved ones · 5 devices each (planned)');
   await expect(dialog.locator('.upgrade-plan').nth(3)).not.toContainText('300');
   await expect(dialog.locator('.upgrade-plan.current')).toContainText('Free');
   await expect(dialog.locator('.upgrade-plan').nth(3)).toContainText('let you know');
@@ -301,7 +303,7 @@ test('adding a family member past the plan limit explains the limit and keeps th
   await page.locator('#view-family [data-action="add-member"]').click();
   await page.locator('#member-name').fill('Walter');
   await page.locator('#member-form button[type="submit"]').click();
-  await expect(page.locator('#member-message')).toContainText('Your Free plan includes up to 1 family member.');
+  await expect(page.locator('#member-message')).toContainText('Your Free plan protects 1 loved one.');
   await expect(page.locator('#member-message')).toContainText('larger plan');
   await expect(page.locator('#member-name')).toHaveValue('Walter');
   expect(db.people).toHaveLength(1);
@@ -378,6 +380,9 @@ test('homepage pricing shows four plans, lifts on hover, and adds no buttons whe
   await expect(cards).toHaveCount(4);
   await expect(cards.nth(0)).toContainText('$0');
   await expect(cards.nth(0)).toContainText('5 AI scam checks a day');
+  await expect(cards.nth(0)).toContainText('Protect 1 loved one');
+  await expect(cards.nth(1)).toContainText('2 devices each');
+  await expect(page.locator('#pricing .plans-note')).toContainText('caregiver account is always included');
   await page.waitForTimeout(300);
   await expect(page.locator('#pricing .plan-action:visible')).toHaveCount(0);
   await expect(page.locator('#pricing .plan.current')).toHaveCount(0);
