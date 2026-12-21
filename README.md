@@ -21,9 +21,20 @@ npm run check
 npm test
 npm run test:e2e
 npm run build
+npm run check:live
 ```
 
 Browser tests use isolated mock accounts and never edit live Supabase data. On Windows they use installed Microsoft Edge. On other systems first run `npx playwright install chromium`. To choose a browser channel explicitly, set `PLAYWRIGHT_CHANNEL`.
+
+`check:live` is a read-only production smoke check. It checks public pages, zero-row database reads, the plan catalog, and signed-out API/function rejection. It exits unsuccessfully when required database objects are missing. It does not sign in, save records, send email, or call the paid AI provider. Email confirmation being off is reported as a warning, not hidden behind a green service check.
+
+## December 20, 2026 recovery
+
+The production site was ahead of this local checkout, and the plan-based limits and performance migrations had not been applied to production. The checkout was fast-forwarded to `1c86435`, and both existing migrations were reviewed, tested, applied, and verified on Project Proteva. A quota claim under the authenticated database role succeeded in a transaction that was rolled back, leaving counters unchanged. This is not a real browser sign-in or paid AI-provider test.
+
+Proteva Device Test was restored from inactivity and reported ACTIVE_HEALTHY with no advisor issues. Device work remains on `feature/device-event-foundation`; it was not merged into the public caregiver app or enabled as real iPhone protection.
+
+ESLint and its vulnerable indirect dependencies were updated; npm audit reported zero known vulnerabilities. The release still requires a real signed-in check/save/reload verification and email-delivery verification. Email confirmation is off; leaked-password protection requires reviewing the account's plan and settings. These settings were not changed without a working dashboard session. Do not describe the prototype as launch-ready or as active device protection.
 
 This is JavaScript, not TypeScript. ESLint, server tests, browser tests, accessibility checks, static-reference checks, and the build are the available checks.
 
