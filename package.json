@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "2.117.0",
+    "@vercel/functions": "4.0.7",
     "lucide": "1.47.0",
     "tldts": "7.4.19"
   },

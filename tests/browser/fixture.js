@@ -42,6 +42,10 @@ export async function setup(page,options={}) {
       row.followed_up_at=completed?(row.followed_up_at || new Date().toISOString()):null;
       return send(200,[{id:row.id,followed_up_at:row.followed_up_at}]);
     }
+    if (table==='alert_settings') {
+      if (method==='POST') { if (db.alertsFail) return send(500,{message:'Simulated failure'}); db.writes++; db.alerts=req.postDataJSON().block_alerts; return send(201,null); }
+      return send(200,db.alerts?[{block_alerts:db.alerts}]:[]);
+    }
     if (table==='device_installations') return send(200,db.devices.filter(d=>d.person_id===url.searchParams.get('person_id')?.slice(3) && !d.revoked_at));
     let rows=table==='protected_people'?db.people:table==='scam_checks'?db.checks:db.activity;
     let filtered=rows.filter(row=>[...url.searchParams].every(([key,value])=>{

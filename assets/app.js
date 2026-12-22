@@ -255,7 +255,38 @@ async function navigate(view, {focus = true, reset = true} = {}) {
   closeMenu(); setMobile(false);
   if (focus) document.querySelector('#view-'+view+' h1')?.focus();
   if (view==='checker') await loadCheckerPeople();
+  else if (view==='settings') await loadAlertSettings();
   else await loadView();
+}
+// Scam alert emails: right away (the default when nothing is saved), daily, or off.
+async function loadAlertSettings() {
+  const epoch=state.epoch, box=$('alert-settings');
+  box.disabled=true; message('alert-message');
+  try {
+    const {data,error}=await sb.from('alert_settings').select('block_alerts').eq('user_id',state.user.id).maybeSingle();
+    if (error) throw error;
+    if (epoch!==state.epoch) return;
+    box.dataset.saved=data?.block_alerts || 'instant';
+    const choice=box.querySelector('input[value="'+box.dataset.saved+'"]');
+    if (choice) choice.checked=true;
+    box.disabled=false;
+  } catch {
+    if (epoch===state.epoch) message('alert-message','We couldn\u2019t load your alert setting. Please try again in a moment.');
+  }
+}
+async function saveAlertSetting(input) {
+  const box=$('alert-settings'), previous=box.dataset.saved;
+  box.disabled=true; message('alert-message');
+  try {
+    const {error}=await sb.from('alert_settings').upsert({user_id:state.user.id,block_alerts:input.value,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+    if (error) throw error;
+    box.dataset.saved=input.value;
+    message('alert-message',input.value==='instant'?'Saved. We\u2019ll email '+state.user.email+' when a scam website is blocked.':input.value==='daily'?'Saved. You\u2019ll get one summary email each morning when something was blocked.':'Saved. Blocks will only show in your activity.','success');
+  } catch {
+    const back=box.querySelector('input[value="'+(previous || 'instant')+'"]');
+    if (back) back.checked=true;
+    message('alert-message','We couldn\u2019t save that just now. Please try again.');
+  } finally { box.disabled=false; }
 }
 async function loadCheckerPeople() {
   const epoch=state.epoch, request=++checkerPeopleRequest, select=$('checker-person');
@@ -826,6 +857,7 @@ $('share-conversation').addEventListener('click',shareConversation);
 $('copy-device-link').addEventListener('click',copyDeviceLink);
 $('share-device-link').addEventListener('click',shareDeviceLink);
 document.addEventListener('change',event=>{ if (event.target.matches('[data-followup]')) setFollowup(event.target); });
+$('alert-settings').addEventListener('change',event=>{ if (event.target.name==='block-alerts') saveAlertSetting(event.target); });
 $('checker-input').addEventListener('input',()=>{ $('checker-count').textContent=$('checker-input').value.length.toLocaleString()+' / 4,000 characters'; scheduleLinkPreview(); });
 // ---- Scam checker: photo attachment ----
 function clearCheckerImage() {

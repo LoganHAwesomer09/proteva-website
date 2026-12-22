@@ -495,6 +495,22 @@ test('Free accounts are offered plans instead of a setup link',async({page})=>{
   await expect(page.locator('#device-dialog')).not.toBeVisible();
   await expect(page.locator('#toast')).toContainText('Home, Family and Shield');
 });
+test('scam alert emails default to right away, save a new choice, and roll back on failure',async({page})=>{
+  const db=await setup(page);
+  await page.goto('/app.html');
+  await openView(page,'settings');
+  await expect(page.locator('#alert-settings')).toBeEnabled();
+  await expect(page.getByRole('radio',{name:/Email me right away/})).toBeChecked();
+  await page.getByRole('radio',{name:/One daily summary/}).check();
+  await expect(page.locator('#alert-message')).toContainText('one summary email each morning');
+  expect(db.alerts).toBe('daily');
+  db.alertsFail=true;
+  await page.getByRole('radio',{name:/Don.t email me/}).check();
+  await expect(page.locator('#alert-message')).toContainText('couldn\u2019t save');
+  await expect(page.getByRole('radio',{name:/One daily summary/})).toBeChecked();
+  await page.reload(); await openView(page,'settings');
+  await expect(page.getByRole('radio',{name:/One daily summary/})).toBeChecked();
+});
 test('the loved one setup page needs the full link and their consent',async({page})=>{
   await page.goto('/setup.html');
   await expect(page.locator('#setup-missing')).toBeVisible();

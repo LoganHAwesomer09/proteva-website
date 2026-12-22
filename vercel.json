@@ -2,6 +2,9 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": false,
+  "crons": [
+    { "path": "/api/alerts-daily", "schedule": "0 14 * * *" }
+  ],
   "redirects": [
     {
       "source": "/(.*)",

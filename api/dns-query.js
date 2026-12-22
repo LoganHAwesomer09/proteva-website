@@ -5,6 +5,8 @@ import { createResolver } from '../resolver/handler.js';
 import { createPolicy, parseList } from '../resolver/policy.js';
 import { deviceStore, blockedActivity } from '../lib/device.js';
 import { downloadScamList } from '../resolver/scam-list.js';
+import { sendInstantAlert } from '../lib/alerts.js';
+import { waitUntil } from '@vercel/functions';
 
 const REFRESH_MS = 6 * 3600000;
 let policy = createPolicy(); // test address only, until the scam list has loaded
@@ -61,8 +63,12 @@ function resolverFor(origin) {
       installation.activated_at ??= time;
     },
     async recordBlock(installation, decision, eventKey) {
-      const { error } = await requireStore().from('activity').insert(blockedActivity(installation, decision, eventKey));
+      const store = requireStore();
+      const { data, error } = await store.from('activity').insert(blockedActivity(installation, decision, eventKey)).select('id,user_id,person_id,device_installation_id').single();
       if (error && error.code !== '23505') throw error;
+      // The caregiver's email goes out after the phone has its answer, so it never
+      // slows a lookup. Duplicates (23505) were already alerted on.
+      if (data) waitUntil(sendInstantAlert(store, data, { host: decision.host, test: decision.reason === 'test' }));
     }
   });
   return resolver;
