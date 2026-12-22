@@ -251,8 +251,16 @@ test('the profile download needs a valid unexpired code and contains a fresh cre
   assert.equal(db.updated.body.token_hash, sha(token));
   assert.match(res.body, /<string>com\.apple\.dnsSettings\.managed<\/string>/);
   assert.match(res.body, /<key>PayloadRemovalDisallowed<\/key>\s*<false\/>/);
+  assert.match(res.headers['Content-Disposition'], /^inline;/);
   res = apiResponse();
-  await profile({ method: 'GET', headers: {} }, res);
+  await profile({ method: 'GET', url: '/api/device-profile?code=' + code, headers: { host: 'getproteva.com' } }, res);
+  assert.equal(res.code, 200, 'Safari opens the profile from a plain link');
+  assert.match(res.body, /getproteva\.com\/dns-query\/[A-Za-z0-9_-]{43}</);
+  res = apiResponse();
+  await profile({ method: 'GET', url: '/api/device-profile', headers: {} }, res);
+  assert.equal(res.code, 400);
+  res = apiResponse();
+  await profile({ method: 'PUT', headers: {} }, res);
   assert.equal(res.code, 405);
 });
 

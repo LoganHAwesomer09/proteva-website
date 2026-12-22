@@ -8,7 +8,8 @@
 <section id="setup-install">
   <h2>Turn it on</h2>
   <div id="setup-missing" class="message error" role="alert" hidden>This setup link isn&rsquo;t complete. Open the full link your family member sent you, or ask them for a new one.</div>
-  <form id="setup-form" method="post" action="/api/device-profile" hidden>
+  <div id="setup-safari" class="message error" role="alert" hidden><strong>Open this page in Safari.</strong> Only Safari can turn on protection. Copy the link, open <strong>Safari</strong>, paste it into the address bar, and try again.<p><button class="btn btn-secondary" type="button" id="setup-copy">Copy link</button></p></div>
+  <form id="setup-form" method="get" action="/api/device-profile" hidden>
     <input type="hidden" name="code" id="setup-code">
     <label class="consent"><input type="checkbox" id="setup-consent"><span>I understand what this does, and I want to turn it on.</span></label>
     <button class="btn btn-primary full" type="submit" id="setup-button" disabled>Download protection</button>

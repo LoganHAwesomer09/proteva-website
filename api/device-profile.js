@@ -61,7 +61,10 @@ function page(res, status, title, text) {
   res.end('<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + xml(title) + ' | Proteva</title><link rel="stylesheet" href="/assets/styles.css"></head><body class="site"><main class="setup-page"><h1>' + xml(title) + '</h1><p>' + xml(text) + '</p><p><a href="/">Proteva home</a></p></main></body></html>');
 }
 
+// iPhone Safari installs a profile most reliably from a plain link (GET), so the setup
+// page opens /api/device-profile?code=... once the person has agreed. POST still works.
 function readCode(req) {
+  if (req.method === 'GET') return new URL(req.url || '/', 'https://getproteva.com').searchParams.get('code');
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body.code;
   const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body || '');
   return raw.length <= 500 ? new URLSearchParams(raw).get('code') : null;
@@ -70,7 +73,8 @@ function readCode(req) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return page(res, 405, 'Open your setup link', 'Open the setup link your family member sent you, then tap Install.'); }
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'POST' && req.method !== 'GET') { res.setHeader('Allow', 'GET, POST'); return page(res, 405, 'Open your setup link', 'Open the setup link your family member sent you, then tap Install.'); }
   const code = readCode(req);
   if (!CODE.test(code || '')) return page(res, 400, 'This setup link isn\u2019t complete', 'Open the full link your family member sent you, or ask them for a new one.');
   const store = deviceStore();
@@ -85,7 +89,8 @@ export default async function handler(req, res) {
     if (updateError) throw updateError;
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/x-apple-aspen-config');
-    res.setHeader('Content-Disposition', 'attachment; filename="Proteva.mobileconfig"');
+    // Served inline (not as an attachment) so Safari hands it to Settings instead of Downloads.
+    res.setHeader('Content-Disposition', 'inline; filename="Proteva.mobileconfig"');
     res.end(profileXml({ installationId: installation.id, serverUrl: publicOrigin(req) + '/dns-query/' + token }));
   } catch {
     return page(res, 503, 'Something went wrong', 'We couldn\u2019t prepare your protection just now. Please try the link again in a minute.');

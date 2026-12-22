@@ -508,3 +508,19 @@ test('the loved one setup page needs the full link and their consent',async({pag
   await expect(page.locator('#setup-code')).toHaveValue('d'.repeat(43));
   expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
 });
+test('the setup page asks iPhone users in other browsers to switch to Safari, and opens the profile as a link',async({browser})=>{
+  const chrome=await browser.newPage({userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1'});
+  await chrome.goto('/setup.html#'+'e'.repeat(43));
+  await expect(chrome.locator('#setup-safari')).toBeVisible();
+  await chrome.close();
+  const safari=await browser.newPage({userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'});
+  await safari.goto('/setup.html#'+'e'.repeat(43));
+  await expect(safari.locator('#setup-safari')).toBeHidden();
+  await safari.locator('#setup-consent').check();
+  const request=safari.waitForRequest(req=>req.url().includes('/api/device-profile'));
+  await safari.locator('#setup-button').click();
+  const sent=await request;
+  expect(sent.method()).toBe('GET');
+  expect(new URL(sent.url()).searchParams.get('code')).toBe('e'.repeat(43));
+  await safari.close();
+});
