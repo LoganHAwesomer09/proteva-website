@@ -152,8 +152,8 @@ function mockSupabase(t, db) {
     if (table === 'device_installations') {
       if (method === 'DELETE') return json([]);
       if (method === 'POST') { db.inserted = body; return json({ id: '33333333-3333-4333-8333-333333333333' }, 201); }
-      if (method === 'PATCH') { db.updated = { body, query: u.search }; return json(db.found ? [{ id: db.found }] : []); }
-      if (u.search.includes('setup_code_hash')) { db.lookup = u.search; return json(db.found ? { id: db.found } : null); }
+      if (method === 'PATCH') { db.updated = { body, query: u.search }; return json(db.found && !db.raced ? [{ id: db.found }] : []); }
+      if (u.search.includes('setup_code_hash')) { db.lookup = u.search; return json(db.found ? { id: db.found, activated_at: db.activated || null } : null); }
       return json(db.active || []);
     }
     return json({ message: 'unexpected ' + u.pathname }, 500);
@@ -313,4 +313,21 @@ test('the scam list is read from every part named in its manifest, and a missing
   assert.deepEqual(requested.sort(), ['phishing-domains-ACTIVE.manifest.txt', 'phishing-domains-ACTIVE1.txt', 'phishing-domains-ACTIVE2.txt']);
   delete files['phishing-domains-ACTIVE2.txt'];
   await assert.rejects(downloadScamList(fake), /HTTP 404/);
+});
+
+test('once a phone is using its profile, the setup link can no longer replace its credential', async t => {
+  enableDevices(t);
+  const db = { found: '33333333-3333-4333-8333-333333333333', activated: '2026-12-22T08:29:32Z' };
+  mockSupabase(t, db);
+  const req = { method: 'GET', url: '/api/device-profile?code=' + 'c'.repeat(43), headers: { host: 'getproteva.com' } };
+  let res = apiResponse();
+  await profile(req, res);
+  assert.equal(res.code, 409);
+  assert.match(res.body, /already protected/);
+  assert.equal(db.updated, undefined, 'the active credential is left alone');
+  db.activated = null; db.raced = true; // the phone activates between the check and the update
+  res = apiResponse();
+  await profile(req, res);
+  assert.equal(res.code, 409);
+  assert.match(db.updated.query, /activated_at=is\.null/);
 });

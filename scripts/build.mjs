@@ -6,7 +6,7 @@ export const root=fileURLToPath(new URL('../',import.meta.url));
 export async function build() {
   const output=path.join(root,'dist');
   await mkdir(output,{recursive:true});
-  const files=['index.html','app.html','me.html','setup.html','manifest.json','robots.txt','favicon.ico','favicon-64.png','apple-touch-icon.png','icon-192.png','icon-512.png','proteva-logo.png'];
+  const files=['index.html','app.html','me.html','setup.html','scam-test.html','manifest.json','robots.txt','favicon.ico','favicon-64.png','apple-touch-icon.png','icon-192.png','icon-512.png','proteva-logo.png'];
   for (const file of files) await copyFile(path.join(root,file),path.join(output,file));
   await cp(path.join(root,'assets'),path.join(output,'assets'),{recursive:true});
   await mkdir(path.join(output,'vendor'),{recursive:true});

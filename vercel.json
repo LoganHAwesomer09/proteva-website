@@ -2,6 +2,14 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": false,
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "scam-test.getproteva.com" }],
+      "destination": "https://getproteva.com/scam-test.html",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/dns-query/:token",

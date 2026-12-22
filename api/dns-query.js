@@ -48,7 +48,8 @@ function resolverFor(store, origin) {
     },
     async touch(installation) {
       const time = new Date().toISOString();
-      await store.from('device_installations').update(installation.activated_at ? { last_seen_at: time } : { last_seen_at: time, activated_at: time }).eq('id', installation.id);
+      // The first lookup activates the device and retires its setup link.
+      await store.from('device_installations').update(installation.activated_at ? { last_seen_at: time } : { last_seen_at: time, activated_at: time, setup_code_hash: null }).eq('id', installation.id);
       installation.activated_at ??= time;
     },
     async recordBlock(installation, decision, eventKey) {

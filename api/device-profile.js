@@ -80,13 +80,18 @@ export default async function handler(req, res) {
   const store = deviceStore();
   if (!store) return page(res, 503, 'Not available yet', 'Proteva device protection isn\u2019t available yet. Please try again later.');
   try {
-    const { data: installation, error } = await store.from('device_installations').select('id')
+    const { data: installation, error } = await store.from('device_installations').select('id,activated_at')
       .eq('setup_code_hash', tokenHash(code)).is('revoked_at', null).gt('setup_expires_at', new Date().toISOString()).maybeSingle();
     if (error) throw error;
     if (!installation) return page(res, 410, 'This setup link has expired', 'Setup links work for one hour. Ask your family member to send a new one from their Proteva account.');
+    // Each download creates a new credential and only the newest works, so once a phone is
+    // using its profile, downloading again would break it. Until then (for example when a
+    // downloaded profile was never installed), downloading again is allowed.
+    if (installation.activated_at) return page(res, 409, 'This iPhone is already protected', 'This setup link has already been used to turn on protection. To protect another device, ask your family member for a new link.');
     const token = newSecret();
-    const { error: updateError } = await store.from('device_installations').update({ token_hash: tokenHash(token) }).eq('id', installation.id).is('revoked_at', null);
+    const { data: updated, error: updateError } = await store.from('device_installations').update({ token_hash: tokenHash(token) }).eq('id', installation.id).is('revoked_at', null).is('activated_at', null).select('id');
     if (updateError) throw updateError;
+    if (!updated?.length) return page(res, 409, 'This iPhone is already protected', 'This setup link has already been used to turn on protection. To protect another device, ask your family member for a new link.');
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/x-apple-aspen-config');
     // Served inline (not as an attachment) so Safari hands it to Settings instead of Downloads.
