@@ -295,3 +295,14 @@ test('caregivers can read their own devices but never credentials, and device ev
   await db.exec(`delete from public.protected_people where id = '${PERSON}'`);
   assert.equal((await db.query('select count(*)::int as n from public.device_installations')).rows[0].n, 0, 'removing a loved one removes their devices');
 });
+
+test('the scam list is read from every part named in its manifest, and a missing part fails the download', async () => {
+  const { downloadScamList, SCAM_LIST_BASE } = await import('../resolver/scam-list.js');
+  const files = { 'phishing-domains-ACTIVE.manifest.txt': 'phishing-domains-ACTIVE1.txt\nphishing-domains-ACTIVE1.txt\nphishing-domains-ACTIVE2.txt\n../secret.txt\n', 'phishing-domains-ACTIVE1.txt': 'one.example', 'phishing-domains-ACTIVE2.txt': 'two.example' };
+  const requested = [];
+  const fake = async url => { const name = String(url).slice(SCAM_LIST_BASE.length); requested.push(name); return name in files ? new Response(files[name]) : new Response('', { status: 404 }); };
+  assert.equal(await downloadScamList(fake), 'one.example\ntwo.example');
+  assert.deepEqual(requested.sort(), ['phishing-domains-ACTIVE.manifest.txt', 'phishing-domains-ACTIVE1.txt', 'phishing-domains-ACTIVE2.txt']);
+  delete files['phishing-domains-ACTIVE2.txt'];
+  await assert.rejects(downloadScamList(fake), /HTTP 404/);
+});

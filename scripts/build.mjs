@@ -1,4 +1,5 @@
 import { mkdir, copyFile, cp, writeFile } from 'node:fs/promises';
+import { downloadScamList, SCAM_LIST_SOURCE } from '../resolver/scam-list.js';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 export const root=fileURLToPath(new URL('../',import.meta.url));
@@ -19,14 +20,13 @@ export async function build() {
 // The scam-site filter's list (resolver/policy.js). Downloaded on Vercel builds, or locally
 // with PROTEVA_FETCH_BLOCKLIST=1; otherwise only a header is written, so local builds and
 // tests stay fast and offline. A failed download never fails the build.
-const SCAM_LIST_URL='https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt';
 async function scamList() {
-  const header='# Proteva scam-site list. Source: Phishing.Database (MIT License), '+SCAM_LIST_URL+'\n';
+  const header='# Proteva scam-site list. Source: '+SCAM_LIST_SOURCE+'\n';
   if (!process.env.VERCEL && process.env.PROTEVA_FETCH_BLOCKLIST!=='1') return header;
   try {
-    const response=await fetch(SCAM_LIST_URL,{signal:AbortSignal.timeout(60000)});
-    if (!response.ok) throw new Error('HTTP '+response.status);
-    return header+await response.text();
+    const text=await downloadScamList();
+    console.log('Scam-site list downloaded ('+Math.round(text.length/1e6)+' MB).');
+    return header+text;
   } catch (error) {
     console.warn('Scam-site list download failed; the filter will fetch it at runtime instead. '+error.message);
     return header;

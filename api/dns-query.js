@@ -4,18 +4,22 @@
 import { createResolver } from '../resolver/handler.js';
 import { createPolicy, parseList } from '../resolver/policy.js';
 import { deviceStore, blockedActivity } from '../lib/device.js';
+import { downloadScamList } from '../resolver/scam-list.js';
 
-const LIST_SOURCES = ['/device-blocklist.txt', 'https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt'];
 const REFRESH_MS = 6 * 3600000;
 let policy = createPolicy(); // test address only, until the scam list has loaded
 let loadedAt = 0, loading = null;
 
+// The copy saved with the site at build time is used first; if the build couldn't
+// download it, the list is fetched from its source instead.
 async function loadList(origin) {
-  for (const source of LIST_SOURCES) {
+  const sources = [
+    async () => { const r = await fetch(new URL('/device-blocklist.txt', origin), { signal: AbortSignal.timeout(15000) }); return r.ok ? r.text() : ''; },
+    () => downloadScamList(fetch, 15000)
+  ];
+  for (const source of sources) {
     try {
-      const response = await fetch(new URL(source, origin), { signal: AbortSignal.timeout(15000) });
-      if (!response.ok) continue;
-      const list = parseList(await response.text());
+      const list = parseList(await source());
       if (list.size) return list;
     } catch { /* try the next source */ }
   }
