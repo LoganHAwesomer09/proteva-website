@@ -501,6 +501,7 @@ test('scam alert emails default to right away, save a new choice, and roll back 
   await openView(page,'settings');
   await expect(page.locator('#alert-settings')).toBeEnabled();
   await expect(page.getByRole('radio',{name:/Email me right away/})).toBeChecked();
+  await expect(page.locator('#view-settings')).toContainText('add alerts@getproteva.com to your contacts');
   await page.getByRole('radio',{name:/One daily summary/}).check();
   await expect(page.locator('#alert-message')).toContainText('one summary email each morning');
   expect(db.alerts).toBe('daily');
