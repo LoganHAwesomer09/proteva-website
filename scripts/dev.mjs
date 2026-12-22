@@ -11,7 +11,8 @@ const handlers={
   '/api/check-scam':(await import('../api/check-scam.js')).default,
   '/api/generate-threat':(await import('../api/generate-threat.js')).default,
   '/api/device-pair':(await import('../api/device-pair.js')).default,
-  '/api/device-profile':(await import('../api/device-profile.js')).default
+  '/api/device-profile':(await import('../api/device-profile.js')).default,
+  '/api/alerts-unsubscribe':(await import('../api/alerts-unsubscribe.js')).default
 };
 // Web-standard (Request -> Response) handlers, as Vercel runs them.
 const webHandlers={'/api/dns-query':await import('../api/dns-query.js')};

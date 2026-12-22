@@ -5,7 +5,7 @@ import { createResolver } from '../resolver/handler.js';
 import { createPolicy, parseList } from '../resolver/policy.js';
 import { deviceStore, blockedActivity } from '../lib/device.js';
 import { downloadScamList } from '../resolver/scam-list.js';
-import { sendInstantAlert } from '../lib/alerts.js';
+import { sendInstantAlert, sendWelcome } from '../lib/alerts.js';
 import { waitUntil } from '@vercel/functions';
 
 const REFRESH_MS = 6 * 3600000;
@@ -59,8 +59,16 @@ function resolverFor(origin) {
     async touch(installation) {
       const time = new Date().toISOString();
       // The first lookup activates the device and retires its setup link.
-      await requireStore().from('device_installations').update(installation.activated_at ? { last_seen_at: time } : { last_seen_at: time, activated_at: time, setup_code_hash: null }).eq('id', installation.id);
-      installation.activated_at ??= time;
+      const store = requireStore();
+      if (installation.activated_at) {
+        await store.from('device_installations').update({ last_seen_at: time }).eq('id', installation.id);
+        return;
+      }
+      installation.activated_at = time;
+      // Only the lookup that actually activates the device sends the welcome email.
+      const { data } = await store.from('device_installations').update({ last_seen_at: time, activated_at: time, setup_code_hash: null }).eq('id', installation.id).is('activated_at', null).select('id');
+      if (data?.length) waitUntil(sendWelcome(store, installation));
+      else await store.from('device_installations').update({ last_seen_at: time }).eq('id', installation.id);
     },
     async recordBlock(installation, decision, eventKey) {
       const store = requireStore();

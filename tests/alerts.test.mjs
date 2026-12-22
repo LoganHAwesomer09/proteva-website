@@ -154,3 +154,71 @@ test('caregivers can read and change only their own alert setting', async t => {
   assert.equal((await db.query('select block_alerts from public.alert_settings')).rows[0].block_alerts, 'off', 'another account cannot change it');
   await assert.rejects(db.exec('select 1 from public.alert_settings; set role anon; select * from public.alert_settings'), /permission denied/);
 });
+
+// ---- One-click unsubscribe and the welcome email ----
+import unsubscribe from '../api/alerts-unsubscribe.js';
+import { unsubscribeToken, verifyUnsubscribe, unsubscribeUrl, sendWelcome, welcomeEmail, turnOffAlerts } from '../lib/alerts.js';
+
+function withSigning(t) {
+  process.env.UNSUBSCRIBE_SECRET = 'signing-test-key';
+  t.after(() => { delete process.env.UNSUBSCRIBE_SECRET; });
+}
+
+test('unsubscribe links are signed per caregiver and appear in the email and its headers', async t => {
+  withKey(t); withSigning(t);
+  const token = unsubscribeToken(USER);
+  assert.ok(verifyUnsubscribe(USER, token));
+  assert.ok(!verifyUnsubscribe('44444444-4444-4444-8444-444444444444', token), 'one caregiver\u2019s link cannot turn off another\u2019s alerts');
+  assert.ok(!verifyUnsubscribe(USER, token.slice(1)) && !verifyUnsubscribe(USER, ''));
+  const store = fakeStore(q => q.table === 'protected_people' ? { data: { name: 'Rose' } } : q.table === 'device_installations' ? { data: { label: 'iPhone' } } : { data: null });
+  const mail = fakeMail();
+  await sendInstantAlert(store, activity, { host: 'scam.example', fetchImpl: mail.fetchImpl });
+  const link = unsubscribeUrl(USER);
+  assert.equal(mail.sent[0].headers['List-Unsubscribe'], '<' + link + '>');
+  assert.equal(mail.sent[0].headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
+  assert.ok(mail.sent[0].html.includes('turn them off') && mail.sent[0].html.includes(link.replace(/&/g, '&amp;')));
+  assert.ok(mail.sent[0].text.includes('Turn off these emails: ' + link));
+});
+
+test('the unsubscribe page asks before turning alerts off, and refuses forged links', async t => {
+  withSigning(t);
+  const res = () => ({ statusCode: 200, headers: {}, body: '', setHeader(k, v) { this.headers[k] = v; }, end(v) { this.body = v; } });
+  const good = '/api/alerts-unsubscribe?u=' + USER + '&t=' + unsubscribeToken(USER);
+  let r = res();
+  await unsubscribe({ method: 'GET', url: good, headers: {} }, r);
+  assert.equal(r.statusCode, 200);
+  assert.match(r.body, /<form method="post"/);
+  assert.match(r.body, /Stop alert emails/);
+  r = res();
+  await unsubscribe({ method: 'POST', url: '/api/alerts-unsubscribe?u=' + USER + '&t=forged', headers: {} }, r);
+  assert.equal(r.statusCode, 400);
+  r = res();
+  await unsubscribe({ method: 'POST', url: good, headers: {} }, r);
+  assert.equal(r.statusCode, 503, 'a valid link gets through; device settings are off in tests');
+  const store = fakeStore(() => ({ error: null }));
+  await turnOffAlerts(store, USER);
+  assert.equal(store.queries[0].table, 'alert_settings');
+});
+
+test('the welcome email goes out for a caregiver\u2019s first protected device only', async t => {
+  withKey(t); withSigning(t);
+  let mode = null, others = [];
+  const store = fakeStore(q => {
+    if (q.table === 'alert_settings') return { data: mode ? { block_alerts: mode } : null };
+    if (q.table === 'device_installations' && q.filters.some(f => f[0] === 'neq')) return { data: others };
+    if (q.table === 'device_installations') return { data: { label: 'iPhone' } };
+    if (q.table === 'protected_people') return { data: { name: 'Jon Hagen' } };
+    return { data: null };
+  });
+  const mail = fakeMail();
+  const device = { id: 'd1', user_id: USER, person_id: PERSON };
+  assert.equal(await sendWelcome(store, device, { fetchImpl: mail.fetchImpl }), true);
+  assert.equal(mail.sent[0].subject, 'Proteva is now protecting Jon Hagen\u2019s iPhone');
+  assert.match(mail.sent[0].text, /add alerts@getproteva\.com to your contacts/);
+  assert.ok(mail.sent[0].headers['List-Unsubscribe']);
+  others = [{ id: 'd0' }];
+  assert.equal(await sendWelcome(store, device, { fetchImpl: mail.fetchImpl }), false, 'not for a second device');
+  others = []; mode = 'off';
+  assert.equal(await sendWelcome(store, device, { fetchImpl: mail.fetchImpl }), false, 'not when alerts are off');
+  assert.ok(!welcomeEmail({ personName: '<b>', deviceLabel: 'iPad' }).html.includes('<b>'));
+});
