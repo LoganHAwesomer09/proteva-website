@@ -4,7 +4,7 @@
   "cleanUrls": false,
   "redirects": [
     {
-      "source": "/:path*",
+      "source": "/(.*)",
       "has": [{ "type": "host", "value": "scam-test.getproteva.com" }],
       "destination": "https://getproteva.com/scam-test.html",
       "permanent": false
