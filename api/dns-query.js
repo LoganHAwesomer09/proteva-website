@@ -37,34 +37,55 @@ function getPolicy(origin) {
   return policy;
 }
 
+// If the server settings were ever missing, lookups still work (the resolver treats it
+// like a database outage) rather than cutting families off the internet.
+function requireStore() {
+  const store = deviceStore();
+  if (!store) throw new Error('Device protection settings are missing');
+  return store;
+}
+
 let resolver = null;
-function resolverFor(store, origin) {
+function resolverFor(origin) {
   resolver ??= createResolver({
     getPolicy: () => getPolicy(origin),
     async findInstallation(hash) {
-      const { data, error } = await store.from('device_installations').select('id,user_id,person_id,revoked_at,activated_at').eq('token_hash', hash).maybeSingle();
+      const { data, error } = await requireStore().from('device_installations').select('id,user_id,person_id,revoked_at,activated_at').eq('token_hash', hash).maybeSingle();
       if (error) throw error;
       return data;
     },
     async touch(installation) {
       const time = new Date().toISOString();
       // The first lookup activates the device and retires its setup link.
-      await store.from('device_installations').update(installation.activated_at ? { last_seen_at: time } : { last_seen_at: time, activated_at: time, setup_code_hash: null }).eq('id', installation.id);
+      await requireStore().from('device_installations').update(installation.activated_at ? { last_seen_at: time } : { last_seen_at: time, activated_at: time, setup_code_hash: null }).eq('id', installation.id);
       installation.activated_at ??= time;
     },
     async recordBlock(installation, decision, eventKey) {
-      const { error } = await store.from('activity').insert(blockedActivity(installation, decision, eventKey));
+      const { error } = await requireStore().from('activity').insert(blockedActivity(installation, decision, eventKey));
       if (error && error.code !== '23505') throw error;
     }
   });
   return resolver;
 }
 
+// /filter-health: used by the outage monitor. 200 only when a real lookup can be
+// answered, the database is reachable and the scam list is loaded. No private data.
+async function health(origin) {
+  const timed = (promise, ms) => Promise.race([promise, new Promise(resolve => setTimeout(() => resolve(false), ms))]);
+  const [upstream, database] = await Promise.all([
+    timed(resolverFor(origin).checkUpstream(), 6000),
+    timed((async () => { const { error } = await requireStore().from('device_installations').select('id').limit(1); return !error; })().catch(() => false), 4000)
+  ]);
+  const current = await timed(Promise.resolve(getPolicy(origin)), 8000) || policy;
+  const scamSites = current.size;
+  const ok = upstream && database && scamSites > 10000;
+  return new Response(JSON.stringify({ ok, upstream, database, scamSites }), { status: ok ? 200 : 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+}
+
 async function handle(request) {
-  const store = deviceStore();
-  if (!store) return new Response('Not available', { status: 503 });
   const url = new URL(request.url);
-  return resolverFor(store, url.origin)(request, url.searchParams.get('token'));
+  if (url.searchParams.has('health') && request.method === 'GET') return health(url.origin);
+  return resolverFor(url.origin)(request, url.searchParams.get('token'));
 }
 export const GET = handle;
 export const POST = handle;

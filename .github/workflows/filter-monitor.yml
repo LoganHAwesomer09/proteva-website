@@ -1,0 +1,31 @@
+name: Scam-site filter monitor
+# Loved ones' iPhones send every website lookup through Proteva's filter, so an outage
+# matters. This checks the live filter every 5 minutes; when a run fails, GitHub emails
+# the account that owns this workflow (Settings > Notifications > Actions).
+# GitHub may delay scheduled runs by several minutes when it is busy.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: filter-monitor
+  cancel-in-progress: false
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check https://getproteva.com/filter-health
+        run: |
+          # Three tries a minute apart, so one slow cold start doesn't send an alert.
+          for attempt in 1 2 3; do
+            body=$(curl -sS --max-time 30 -w '\n%{http_code}' https://getproteva.com/filter-health || true)
+            status=$(echo "$body" | tail -n1)
+            echo "Attempt $attempt: HTTP $status $(echo "$body" | head -n1)"
+            if [ "$status" = "200" ]; then exit 0; fi
+            [ "$attempt" -lt 3 ] && sleep 60
+          done
+          echo "::error::The scam-site filter is unhealthy. Families' iPhones may not be able to load websites."
+          exit 1

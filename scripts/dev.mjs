@@ -33,6 +33,7 @@ http.createServer(async(req,res)=>{
     // Same rewrite as vercel.json: /dns-query/<credential> -> /api/dns-query?token=<credential>
     const dns=url.pathname.match(/^\/dns-query\/([^/]+)$/);
     if (dns) { url.pathname='/api/dns-query'; url.searchParams.set('token',dns[1]); }
+    if (url.pathname==='/filter-health') { url.pathname='/api/dns-query'; url.searchParams.set('health','1'); }
     if (webHandlers[url.pathname]) { await serveWeb(webHandlers[url.pathname],req,res,url); return; }
     if (url.pathname.startsWith('/api/')) {
       const handler=handlers[url.pathname];

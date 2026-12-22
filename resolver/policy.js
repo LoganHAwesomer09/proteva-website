@@ -53,6 +53,7 @@ export function isProtected(host) {
 // list: a Set of lower-case hostnames. A listed name also blocks its subdomains.
 export function createPolicy(list = new Set()) {
   return {
+    size: list.size,
     decide(name) {
       const host = normalizeHost(name);
       if (!host) return null;

@@ -331,3 +331,66 @@ test('once a phone is using its profile, the setup link can no longer replace it
   assert.equal(res.code, 409);
   assert.match(db.updated.query, /activated_at=is\.null/);
 });
+
+// ---- Reliability: the filter fails open so families never lose the internet ----
+function failingResolver({ find, record = async () => {}, upstream = () => true } = {}) {
+  const calls = { upstreams: [], recorded: 0 };
+  let time = Date.parse('2026-12-22T10:00:00Z');
+  const handle = createResolver({
+    getPolicy: () => createPolicy(parseList('paypa1-secure.com')),
+    findInstallation: find,
+    recordBlock: async (...args) => { calls.recorded++; return record(...args); },
+    databaseTimeoutMs: 50,
+    fetchImpl: async (url, init) => {
+      calls.upstreams.push(url);
+      if (!upstream(url)) throw new Error('down');
+      const reply = new Uint8Array(init.body); reply[2] |= 0x80;
+      return new Response(reply);
+    },
+    now: () => time
+  });
+  return { handle, calls, advance: ms => { time += ms; } };
+}
+const lookup = async (handle, name) => new Uint8Array(await (await handle(dnsRequest(TOKEN, query(name)), TOKEN)).arrayBuffer());
+const ACTIVE = { id: 'i', user_id: 'u', person_id: 'p', revoked_at: null, activated_at: '2026-12-22T08:00:00Z' };
+
+test('when the database is down, phones keep working and scam sites are still blocked', async () => {
+  const { handle, calls } = failingResolver({ find: async () => { throw new Error('database down'); } });
+  const scam = await lookup(handle, 'paypa1-secure.com');
+  assert.equal(rcode(scam), 0); assert.deepEqual([...scam.slice(-4)], [0, 0, 0, 0]);
+  assert.equal(calls.recorded, 0, 'nothing can be recorded without knowing the device');
+  assert.equal(rcode(await lookup(handle, 'example.com')), 0);
+  assert.equal(calls.upstreams.length, 1);
+});
+
+test('a slow database is given up on quickly, and a known device keeps its last-known settings', async () => {
+  let mode = 'ok';
+  const { handle, calls, advance } = failingResolver({ find: async () => mode === 'ok' ? ACTIVE : new Promise(() => {}) });
+  await lookup(handle, 'example.com');
+  advance(600000); mode = 'hang'; // cache expired, database now hangs
+  const started = Date.now();
+  const scam = await lookup(handle, 'paypa1-secure.com');
+  assert.ok(Date.now() - started < 1000, 'answered without waiting for the database');
+  assert.deepEqual([...scam.slice(-4)], [0, 0, 0, 0]);
+  assert.equal(calls.recorded, 1, 'the cached device is still credited with the block');
+});
+
+test('if Quad9 fails, lookups use the backup resolver and keep using it for a while', async () => {
+  const { handle, calls } = failingResolver({ find: async () => ACTIVE, upstream: url => !url.includes('quad9') });
+  assert.equal(rcode(await lookup(handle, 'example.com')), 0);
+  assert.deepEqual(calls.upstreams, ['https://dns.quad9.net/dns-query', 'https://cloudflare-dns.com/dns-query']);
+  await lookup(handle, 'example.org');
+  assert.equal(calls.upstreams.at(-1), 'https://cloudflare-dns.com/dns-query');
+  assert.equal(calls.upstreams.length, 3, 'the failed resolver is skipped instead of retried every time');
+  assert.equal(await handle.checkUpstream(), true);
+});
+
+test('a stuck or failing activity write never breaks the answer, and is retried later', async () => {
+  let fail = true;
+  const { handle, calls } = failingResolver({ find: async () => ACTIVE, record: async () => { if (fail) return new Promise(() => {}); } });
+  const scam = await lookup(handle, 'paypa1-secure.com');
+  assert.deepEqual([...scam.slice(-4)], [0, 0, 0, 0]);
+  fail = false;
+  await lookup(handle, 'paypa1-secure.com');
+  assert.equal(calls.recorded, 2, 'the block is recorded on the next lookup');
+});
