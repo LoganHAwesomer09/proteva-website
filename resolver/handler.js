@@ -116,7 +116,11 @@ export function createResolver({ getPolicy, findInstallation, recordBlock, touch
       try { decision = (await getPolicy()).decide(parsed.name); } catch { /* fail open */ }
       if (decision) {
         if (!unavailable) {
-          const hour = new Date(now()).toISOString().slice(0, 13);
+          // A site counts once per device per hour (one page load looks a name up many
+          // times). Proteva's own test address counts every 5 minutes instead, so a
+          // family setting up a phone can try it again without waiting.
+          const iso = new Date(now()).toISOString();
+          const hour = decision.reason === 'test' ? iso.slice(0, 14) + String(Math.floor(Number(iso.slice(14, 16)) / 5) * 5).padStart(2, '0') : iso.slice(0, 13);
           const key = installation.id + ' ' + decision.host + ' ' + hour;
           if (!recorded.has(key)) {
             if (recorded.size > 20000) recorded.clear();

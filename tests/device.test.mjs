@@ -106,6 +106,21 @@ test('the filter blocks listed names, records one activity per site per hour, an
   assert.equal(calls.lookups, 2, 'installations are cached for five minutes, then looked up again'); assert.equal(calls.touched, 2);
 });
 
+test('the test address counts every 5 minutes, so setup can be tried again quickly', async t => {
+  const { handle, calls, advance } = resolverWith(t);
+  await handle(dnsRequest(TOKEN, query('scam-test.getproteva.com')), TOKEN);
+  await handle(dnsRequest(TOKEN, query('scam-test.getproteva.com')), TOKEN);
+  assert.equal(calls.recorded.length, 1);
+  assert.equal(calls.recorded[0].key, 'scam-test.getproteva.com 2026-12-21T10:15');
+  advance(4 * 60000); // 10:19, same 5-minute window
+  await handle(dnsRequest(TOKEN, query('scam-test.getproteva.com')), TOKEN);
+  assert.equal(calls.recorded.length, 1);
+  advance(60000); // 10:20
+  await handle(dnsRequest(TOKEN, query('scam-test.getproteva.com')), TOKEN);
+  assert.equal(calls.recorded.length, 2);
+  assert.equal(calls.recorded[1].key, 'scam-test.getproteva.com 2026-12-21T10:20');
+});
+
 test('GET lookups work, and the upstream failing returns SERVFAIL', async t => {
   const { handle } = resolverWith(t, { upstreamFails: true });
   const url = 'https://getproteva.com/api/dns-query?token=' + TOKEN + '&dns=' + Buffer.from(query('example.com')).toString('base64url');
