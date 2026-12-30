@@ -99,6 +99,7 @@ export async function setup(page,options={}) {
     if (!route.request().headers().authorization) throw new Error('Missing bearer auth');
     const body=route.request().postDataJSON(); db.pairRequests.push(body);
     if (db.pairResponse) return route.fulfill({status:db.pairResponse.status,contentType:'application/json',body:JSON.stringify(db.pairResponse.body)});
+    if (body.action==='rename') { const d=db.devices.find(x=>x.id===body.installationId); if (d) d.label=body.label; return route.fulfill({status:200,contentType:'application/json',body:'{"renamed":true}'}); }
     if (body.action==='remove') { const d=db.devices.find(x=>x.id===body.installationId); if (d) d.revoked_at=new Date().toISOString(); return route.fulfill({status:200,contentType:'application/json',body:'{"removed":true}'}); }
     const expires=new Date(Date.now()+3600000).toISOString();
     const id=crypto.randomUUID();

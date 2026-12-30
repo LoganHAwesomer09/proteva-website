@@ -341,11 +341,31 @@ dialog .page-sub { font-size: 14px; margin-bottom: 24px; }
 .device-steps { margin: 12px 0 4px; padding-left: 20px; color: var(--muted); font-size: 14px; }
 .device-steps li { padding: 3px 0; }
 #device-link { font-size: 13px; }
-.device-progress { display: flex; align-items: center; gap: 12px; margin: 16px 0; padding: 12px 15px; border-radius: var(--radius); background: var(--mint); color: var(--brand-deep); font-size: 14px; }
-.device-progress svg { flex-shrink: 0; }
-.device-qr { display: flex; align-items: center; gap: 18px; margin: 16px 0; font-size: 14px; }
-#device-qr { flex: 0 0 168px; }
-#device-qr svg { display: block; width: 100%; height: auto; background: #fff; fill: #000; border-radius: var(--radius); }
+.setup-track { list-style: none; display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin: 14px 0 18px; padding: 0; font-size: 13px; color: var(--muted); }
+.setup-track li { padding-top: 8px; border-top: 4px solid var(--line); }
+.setup-track li.done { border-color: var(--brand); color: var(--brand-deep); }
+.setup-track li[aria-current] { border-color: var(--brand); color: var(--ink); font-weight: 700; }
+.setup-status { font-size: 17px; font-weight: 600; margin-bottom: 14px; overflow-wrap: anywhere; }
+.setup-text { font-size: 14px; margin-bottom: 14px; }
+.setup-way { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 0 18px; padding: 4px; border: 0; border-radius: var(--radius); background: var(--soft); }
+.setup-way label { position: relative; cursor: pointer; }
+.setup-way input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; opacity: 0; }
+.setup-way span { display: grid; place-items: center; min-height: 44px; border-radius: 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.setup-way input:checked + span { background: var(--surface); color: var(--brand-deep); box-shadow: 0 1px 3px #0b241c33; }
+.setup-way input:focus-visible + span { outline: 3px solid var(--brand); outline-offset: 1px; }
+.setup-code { display: grid; justify-items: center; gap: 14px; text-align: center; font-size: 14px; }
+#device-qr { width: 244px; height: 244px; padding: 6px; border: 2px solid var(--brand); border-radius: 16px; background: #fff; }
+#device-qr svg { display: block; width: 100%; height: 100%; fill: #06291f; }
+.setup-expiry { margin-top: 14px; text-align: center; font-size: 13px; color: var(--muted); }
+#device-code-again { margin-top: 10px; }
+.setup-help { margin-top: 18px; }
+.setup-badge { display: grid; place-items: center; width: 64px; height: 64px; margin: 4px auto 16px; border-radius: 50%; background: var(--mint); color: var(--brand-deep); }
+.setup-badge svg { width: 32px; height: 32px; }
+.setup-finish > p { font-size: 14px; margin-bottom: 18px; }
+#device-message { margin: 16px 0 0; }
+.setup-name { display: flex; gap: 8px; }
+.setup-name input { flex: 1; min-width: 0; }
+@media (max-width: 480px) { .device { flex-wrap: wrap; } .device > div { flex-basis: calc(100% - 60px); } }
 .setup-page ul, .setup-page ol { margin: 14px 0 0; padding-left: 22px; font-size: 17px; }
 .setup-page li { padding: 4px 0; }
 .setup-page form { margin-top: 16px; }

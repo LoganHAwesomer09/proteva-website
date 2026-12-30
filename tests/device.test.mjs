@@ -166,7 +166,7 @@ function mockSupabase(t, db) {
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
     const u = new URL(String(url)), method = init.method || 'GET', body = init.body ? JSON.parse(init.body) : null;
     calls.push({ path: u.pathname, method, query: u.search, body, headers: init.headers });
-    if (u.pathname === '/auth/v1/user') return json({ id: USER, email: 'caregiver@example.test' });
+    if (u.pathname === '/auth/v1/user') return json({ id: db.user || USER, email: 'caregiver@example.test' });
     const table = u.pathname.split('/').pop();
     if (table === 'protected_people') return json(db.person ? { id: PERSON, name: 'Rose' } : null);
     if (table === 'account_plans') return json(db.plan ? { plan: db.plan } : null);
@@ -175,7 +175,7 @@ function mockSupabase(t, db) {
       if (method === 'DELETE') { db.cleared = u.searchParams; return json([]); }
       if (method === 'POST') { db.inserted = body; return json({ id: '33333333-3333-4333-8333-333333333333' }, 201); }
       if (method === 'PATCH') { db.updated = { body, query: u.search }; return json(db.found && !db.raced ? [{ id: db.found }] : []); }
-      if (u.search.includes('setup_code_hash')) { db.lookup = u.search; return json(db.found ? { id: db.found, activated_at: db.activated || null, token_hash: db.token || null, setup_expires_at: db.expires || null } : null); }
+      if (u.search.includes('setup_code_hash')) { db.lookup = u.search; return json(db.found ? { id: db.found, activated_at: db.activated || null, token_hash: db.token || null, setup_expires_at: db.expires || null, setup_opened_at: db.opened || null } : null); }
       return json(db.active || []);
     }
     return json({ message: 'unexpected ' + u.pathname }, 500);
@@ -252,6 +252,20 @@ test('pairing rejects other accounts\u2019 people, forged hosts, and removes onl
   assert.ok(db.updated.body.revoked_at);
 });
 
+test('renaming needs a sensible name and only reaches the caller\u2019s own devices', async t => {
+  enableDevices(t);
+  const db = { found: PERSON, user: '55555555-5555-4555-8555-555555555555' }; // its own rate limit
+  mockSupabase(t, db);
+  const rename = async label => { const res = apiResponse(); await pair(apiRequest({ action: 'rename', installationId: PERSON, label }), res); return res.code; };
+  for (const bad of ['', '   ', 'x'.repeat(41), 5]) assert.equal(await rename(bad), 400);
+  assert.equal(db.updated, undefined);
+  assert.equal(await rename('  Kitchen iPad '), 200);
+  assert.deepEqual(db.updated.body, { label: 'Kitchen iPad' });
+  assert.match(db.updated.query, /user_id=eq\.55555555/); assert.match(db.updated.query, /revoked_at=is\.null/);
+  db.found = null;
+  assert.equal(await rename('Kitchen iPad'), 404);
+});
+
 test('the profile download needs a valid unexpired code and contains a fresh credential', async t => {
   enableDevices(t);
   const db = { found: null };
@@ -292,13 +306,18 @@ test('the setup status says how far a link has got, and nothing else', async t =
   enableDevices(t);
   const db = { found: null };
   mockSupabase(t, db);
-  const ask = async code => { const res = apiResponse(); await status(apiRequest({ code }, { authorization: '' }), res); return res; };
+  const ask = async (code, extra = {}) => { const res = apiResponse(); await status(apiRequest({ code, ...extra }, { authorization: '' }), res); return res; };
   const code = 'g'.repeat(43), later = new Date(Date.now() + 60000).toISOString(), earlier = new Date(Date.now() - 60000).toISOString();
   assert.equal((await ask('short')).code, 400);
   assert.deepEqual((await ask(code)).body, { state: 'gone' });
   assert.match(db.lookup, /revoked_at=is\.null/); assert.ok(!db.lookup.includes(code));
   db.found = PERSON; db.expires = later;
   assert.deepEqual((await ask(code)).body, { state: 'waiting' });
+  assert.equal(db.updated, undefined, 'the caregiver looking changes nothing');
+  assert.deepEqual((await ask(code, { opened: true })).body, { state: 'opened' });
+  assert.deepEqual(Object.keys(db.updated.body), ['setup_opened_at']);
+  db.opened = earlier;
+  assert.deepEqual((await ask(code)).body, { state: 'opened' });
   db.token = 'x';
   assert.deepEqual((await ask(code)).body, { state: 'downloaded' });
   db.expires = earlier;

@@ -24,6 +24,16 @@ export default async function handler(req, res) {
       return res.status(200).json({ removed: true });
     }
 
+    if (body.action === 'rename') {
+      const name = typeof body.label === 'string' ? body.label.trim() : '';
+      if (!isUuid(body.installationId) || !name || name.length > 40) return res.status(400).json({ error: 'Enter a name of up to 40 characters.' });
+      const { data, error } = await store.from('device_installations').update({ label: name })
+        .eq('id', body.installationId).eq('user_id', user.id).is('revoked_at', null).select('id');
+      if (error) throw error;
+      if (!data?.length) return res.status(404).json({ error: 'That device was not found.' });
+      return res.status(200).json({ renamed: true });
+    }
+
     if (body.action !== 'create' || !isUuid(body.personId)) return res.status(400).json({ error: 'Choose a loved one to protect.' });
     const label = typeof body.label === 'string' && body.label.trim() ? body.label.trim().slice(0, 40) : 'iPhone';
     const { data: person, error: personError } = await store.from('protected_people').select('id,name')

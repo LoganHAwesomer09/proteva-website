@@ -30,7 +30,7 @@ async function check() {
   if (checking || state === 'protected' || state === 'gone') return;
   checking = true;
   try {
-    const response = await fetch('/api/device-status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }), signal: AbortSignal.timeout(8000) });
+    const response = await fetch('/api/device-status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, opened: canInstall }), signal: AbortSignal.timeout(8000) });
     const next = response.ok ? (await response.json()).state : null;
     // Once Download has been tapped, stay on the install step even if this answer is older.
     if (['downloaded', 'protected', 'gone'].includes(next) && next !== state) {

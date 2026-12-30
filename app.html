@@ -170,16 +170,34 @@
 </dialog>
 <dialog id="device-dialog" aria-labelledby="device-title">
   <div class="dialog-head"><h2 id="device-title">Set up their iPhone</h2><button class="icon-btn" type="button" data-close="device-dialog" aria-label="Close device setup" title="Close"><i data-lucide="x"></i></button></div>
-  <p class="page-sub" id="device-intro"></p>
-  <div id="device-status" class="device-progress" role="status"></div>
+  <ol class="setup-track" id="device-track" aria-label="Setup progress"><li>Scan</li><li>Download</li><li>Install</li><li>Protected</li></ol>
+  <p id="device-status" class="setup-status" role="status"></p>
   <div id="device-share">
-  <div class="device-qr"><div id="device-qr" role="img" aria-label="QR code for the setup link"></div><p><strong>Together?</strong> Point their iPhone&rsquo;s Camera at this code and tap the link.<br><br><strong>Apart?</strong> Send them the link below.</p></div>
-  <div class="field"><label for="device-link">Setup link</label><input id="device-link" readonly></div>
-  <ol class="device-steps"><li>On their iPhone, open the link in <strong>Safari</strong>, read it, and tap <strong>Download protection</strong>.</li><li>Right away, install it in <strong>Settings</strong> &rsaquo; <strong>Profile Downloaded</strong>. iPhone deletes it after a few minutes if it isn&rsquo;t installed.</li><li>Watch here. This window tells you when protection is on.</li></ol>
+    <fieldset class="setup-way"><legend class="sr-only">How are you setting this up?</legend><label><input type="radio" name="device-way" value="together" checked><span>We&rsquo;re together</span></label><label><input type="radio" name="device-way" value="apart"><span>We&rsquo;re apart</span></label></fieldset>
+    <div id="device-together" class="setup-code"><div id="device-qr" role="img" aria-label="QR code for the setup link"></div><p>Open <strong>Camera</strong> on their iPhone or iPad, point it at the code, and tap the link that appears.</p></div>
+    <div id="device-apart" hidden><p class="setup-text">Send them this link, then stay on the phone while they follow the steps. It must be opened in <strong>Safari</strong>.</p><div class="field"><label for="device-link">Setup link</label><input id="device-link" readonly></div><div class="dialog-actions"><button class="btn btn-secondary" type="button" id="copy-device-link"><i data-lucide="copy"></i>Copy link</button><button class="btn btn-primary" type="button" id="share-device-link" hidden><i data-lucide="share-2"></i>Send link</button></div></div>
+    <p class="setup-expiry" id="device-expiry"></p>
   </div>
+  <div id="device-do-opened" hidden><ol class="device-steps"><li>Read the page together, and make sure they&rsquo;re comfortable.</li><li>Tick the box and tap <strong>Download protection</strong>.</li><li>Tap <strong>Allow</strong>, then <strong>Close</strong>.</li></ol></div>
+  <div id="device-do-downloaded" hidden><ol class="device-steps"><li>Open <strong>Settings</strong> on their iPhone and tap <strong>Profile Downloaded</strong>, near the top.</li><li>Tap <strong>Install</strong>, enter their passcode, and tap <strong>Install</strong> again. &ldquo;Not Verified&rdquo; is expected while Proteva is being tested.</li><li>Do this within a few minutes. If the download disappears, tap <strong>Download again</strong> on the setup page.</li></ol></div>
+  <button class="btn btn-quiet" type="button" id="device-code-again" hidden><i data-lucide="qr-code"></i>Show the code again</button>
+  <div id="device-finish" class="setup-finish" hidden>
+    <span class="setup-badge"><i data-lucide="shield-check"></i></span>
+    <p>Known scam websites won&rsquo;t open on it, and we&rsquo;ll let you know when one is stopped. To see it work, open <strong>scam-test.getproteva.com</strong> on that device. It should not load.</p>
+    <form id="device-finish-form"><div class="field"><label for="device-finish-name">Name this device <span class="optional">(optional)</span></label><div class="setup-name"><input id="device-finish-name" maxlength="40" required autocomplete="off" placeholder="e.g. Everyday iPhone, Kitchen iPad"><button class="btn btn-secondary" type="submit">Save</button></div></div></form>
+    <div class="dialog-actions"><button class="btn btn-secondary" type="button" data-setup-again>Set up another</button><button class="btn btn-primary" type="button" data-close="device-dialog">Done</button></div>
+  </div>
+  <div id="device-expired" hidden><p class="setup-text">Codes stop working after an hour, or when a newer one is made or the device is removed.</p><div class="dialog-actions"><button class="btn btn-primary" type="button" data-setup-again><i data-lucide="refresh-cw"></i>Get a new code</button></div></div>
   <div id="device-message" class="message" role="status" hidden></div>
-  <div class="dialog-actions" id="device-actions"><button class="btn btn-secondary" type="button" id="copy-device-link"><i data-lucide="copy"></i>Copy link</button><button class="btn btn-primary" type="button" id="share-device-link" hidden><i data-lucide="share-2"></i>Send link</button></div>
+  <details class="faq setup-help" id="device-help"><summary>Having trouble?</summary><ul class="device-steps"><li><strong>The code won&rsquo;t scan:</strong> turn up this screen&rsquo;s brightness, hold the phone about a foot away, or choose <strong>We&rsquo;re apart</strong> to send the link.</li><li><strong>It opened in another browser:</strong> tap <strong>Copy link</strong> on that page, then paste it into Safari.</li><li><strong>It&rsquo;s an Android phone or computer:</strong> Proteva can&rsquo;t protect those yet.</li></ul></details>
 </dialog>
+<dialog id="device-name-dialog" aria-labelledby="device-name-title"><form id="device-name-form">
+  <h2 id="device-name-title">Name this device</h2>
+  <p class="page-sub">This name appears on their page and in your scam alert emails.</p>
+  <div id="device-name-message" class="message" role="alert" hidden></div>
+  <div class="field"><label for="device-name-input">Device name</label><input id="device-name-input" maxlength="40" required autocomplete="off" placeholder="e.g. Everyday iPhone, Kitchen iPad"></div>
+  <div class="dialog-actions"><button class="btn btn-secondary" type="button" data-close="device-name-dialog">Cancel</button><button class="btn btn-primary" type="submit">Save name</button></div>
+</form></dialog>
 <dialog id="account-delete-dialog" aria-labelledby="account-delete-title"><form id="account-delete-form">
   <h2 id="account-delete-title">Delete your account?</h2>
   <p>This can&rsquo;t be undone. It permanently deletes:</p>
