@@ -54,7 +54,12 @@ function resolverFor(origin) {
     async findInstallation(hash) {
       const { data, error } = await requireStore().from('device_installations').select('id,user_id,person_id,revoked_at,activated_at').eq('token_hash', hash).maybeSingle();
       if (error) throw error;
-      return data;
+      if (data) return data;
+      // The loved one or account was deleted but the phone still has the profile: treat it
+      // like a removed device (unfiltered, nothing recorded) so it keeps its internet.
+      const { data: retired, error: retiredError } = await requireStore().from('device_retired_tokens').select('retired_at').eq('token_hash', hash).maybeSingle();
+      if (retiredError) throw retiredError;
+      return retired ? { id: null, user_id: null, person_id: null, revoked_at: retired.retired_at, activated_at: null } : null;
     },
     async touch(installation) {
       const time = new Date().toISOString();

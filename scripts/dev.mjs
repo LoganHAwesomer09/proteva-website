@@ -10,6 +10,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 const handlers={
   '/api/check-scam':(await import('../api/check-scam.js')).default,
   '/api/generate-threat':(await import('../api/generate-threat.js')).default,
+  '/api/account-delete':(await import('../api/account-delete.js')).default,
   '/api/device-pair':(await import('../api/device-pair.js')).default,
   '/api/device-profile':(await import('../api/device-profile.js')).default,
   '/api/alerts-unsubscribe':(await import('../api/alerts-unsubscribe.js')).default

@@ -49,6 +49,7 @@ This is JavaScript, not TypeScript. ESLint, server tests, browser tests, accessi
 | `assets/styles.css` | Shared colors, controls, light/dark themes, responsive layouts |
 | `assets/config.js` | Public Supabase connection settings, not a secret |
 | `api/check-scam.js` | Authenticated text/photo assessment and account-scoped history save |
+| `api/account-delete.js` | Password-confirmed permanent account deletion (needs the server secret key and the `account_deletion` migration) |
 | `api/generate-threat.js` | Authenticated sample event, no paid provider request |
 | `lib/server.js` | Request/auth validation, per-instance burst limit, daily quota claim |
 | `lib/links.js` | Server entry for the free Tier 0 link checks |

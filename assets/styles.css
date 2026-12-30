@@ -258,6 +258,8 @@ summary { cursor: pointer; color: var(--brand-deep); font-size: 13px; font-weigh
 dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; width: calc(100% - 32px); max-width: 500px; max-height: calc(100dvh - 40px); overflow-y: auto; }
 dialog::backdrop { background: #0b241c88; }
 dialog h2 { margin-bottom: 8px; }
+.plain-list { margin: 10px 0 16px; padding-left: 20px; }
+#account-delete-form .field { margin-top: 20px; }
 dialog .page-sub { font-size: 14px; margin-bottom: 24px; }
 .dialog-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }

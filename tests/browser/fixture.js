@@ -87,6 +87,13 @@ export async function setup(page,options={}) {
     }
     return route.fulfill({status:db.checkerFail?503:200,contentType:'application/json',body:JSON.stringify(db.checkerFail?{error:'Unavailable'}:db.checkerMalformed?{result:{verdict:'safe',headline:12}}:{result,historySaved:!db.historySaveFail,check,links:db.links})});
   });
+  await page.route('**/api/account-delete',async route=>{
+    if (!route.request().headers().authorization) throw new Error('Missing bearer auth');
+    const {password}=route.request().postDataJSON();
+    if (password!=='Example-test-only-42') return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'That password isn\u2019t right. Your account has not been deleted.'})});
+    db.accountDeleted=true;
+    return route.fulfill({status:200,contentType:'application/json',body:'{"deleted":true}'});
+  });
   await page.route('**/api/device-pair',async route=>{
     if (!route.request().headers().authorization) throw new Error('Missing bearer auth');
     const body=route.request().postDataJSON(); db.pairRequests.push(body);

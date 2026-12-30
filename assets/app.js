@@ -493,7 +493,7 @@ function clearSession() {
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   for (const id of Object.values(containers)) $(id).replaceChildren();
   $('checker-result').replaceChildren(); $('checker-input').value=''; $('checker-count').textContent='0 / 4,000 characters'; clearCheckerImage(); clearLinkPreview();
-  for (const id of ['auth-form','member-form','password-form']) $(id).reset();
+  for (const id of ['auth-form','member-form','password-form','account-delete-form']) $(id).reset();
   for (const id of ['account-email','settings-email','user-initial']) $(id).textContent='';
   $('onboarding-content').replaceChildren(); $('delete-description').textContent='';
   usageRequest++; state.plan=null; $('usage-card').hidden=true; $('upgrade-plans').replaceChildren(); message('upgrade-message');
@@ -598,6 +598,28 @@ async function changePassword(event) {
   } catch { if (epoch===state.epoch) message('password-message','We couldn\u2019t update your password. Try again, or request a new reset link from sign-in.'); }
   finally { busy(form,false); }
 }
+async function deleteAccount(event) {
+  event.preventDefault();
+  const form=event.currentTarget, epoch=state.epoch, userId=state.user?.id;
+  if (!userId || form.getAttribute('aria-busy')==='true') return;
+  message('account-delete-message'); busy(form,true);
+  $('account-delete-btn').textContent='Deleting...';
+  try {
+    const {data,error}=await sb.auth.getSession();
+    if (error || !data.session) throw new Error('Please sign in again.');
+    const response=await fetch('/api/account-delete',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({password:$('account-delete-password').value})});
+    const body=await response.json().catch(()=>({}));
+    if (!response.ok || body.deleted!==true) throw new Error(typeof body.error==='string'?body.error:'We couldn\u2019t delete your account just now. Please try again in a moment.');
+    try { localStorage.removeItem('proteva_onboarded:'+userId); } catch { /* Optional local preference. */ }
+    // The account is gone, so a failed sign-out request doesn't matter; this clears the browser's copy.
+    await sb.auth.signOut({scope:'local'}).catch(()=>{});
+    await new Promise(resolve=>setTimeout(resolve)); // let the SIGNED_OUT handler finish first
+    clearSession(); setAuthMode(false);
+    message('auth-message','Your account and everything in it have been deleted.','success');
+  } catch (error) {
+    if (epoch===state.epoch) message('account-delete-message',error instanceof TypeError?'We couldn\u2019t reach Proteva. Check your connection and try again.':error.message);
+  } finally { busy(form,false); $('account-delete-btn').textContent='Delete account'; }
+}
 function openMember(id = null) {
   const person=id?state.members.find(p=>p.id===id):null;
   if (id && !person) return;
@@ -648,7 +670,7 @@ function confirmDelete(id) {
   const person=state.members.find(p=>p.id===id);
   if (!person) return;
   state.deleting=id;
-  $('delete-description').textContent='Remove '+person.name+' and all of their recorded activity? This cannot be undone. It does not uninstall anything from their device.';
+  $('delete-description').textContent='Remove '+person.name+' and all of their recorded activity? This cannot be undone. If their iPhone is protected, Proteva stops blocking scam sites on it. It does not uninstall anything from their device.';
   message('delete-message'); showDialog('delete-dialog');
 }
 async function deleteMember() {
@@ -825,6 +847,7 @@ document.addEventListener('click', async event => {
     }
     switch(button.dataset.action) {
       case 'logout': await logout(); break;
+      case 'delete-account': $('account-delete-form').reset(); message('account-delete-message'); showDialog('account-delete-dialog'); break;
       case 'add-member': openMember(); break;
       case 'retry': await loadView(); break;
       case 'more': state.limit+=20; await loadView(); break;
@@ -846,6 +869,7 @@ $('auth-form').addEventListener('submit',handleAuth);
 $('auth-toggle').addEventListener('click',()=>setAuthMode(!state.signup));
 $('forgot-password').addEventListener('click',forgotPassword);
 $('password-form').addEventListener('submit',changePassword);
+$('account-delete-form').addEventListener('submit',deleteAccount);
 $('member-form').addEventListener('submit',saveMember);
 $('member-relationship').addEventListener('change',updateRelationship);
 $('member-birthyear').max=String(new Date().getFullYear());

@@ -512,6 +512,32 @@ test('scam alert emails default to right away, save a new choice, and roll back 
   await page.reload(); await openView(page,'settings');
   await expect(page.getByRole('radio',{name:/One daily summary/})).toBeChecked();
 });
+test('deleting an account needs the right password, then signs out and clears the session',async({page},testInfo)=>{
+  const db=await setup(page); await page.goto('/app.html');
+  await openView(page,'settings');
+  await page.getByRole('button',{name:'Delete my account'}).click();
+  await expect(page.locator('#account-delete-dialog')).toContainText('can\u2019t be undone');
+  expect((await new AxeBuilder({page}).include('#account-delete-dialog').analyze()).violations).toEqual([]);
+  for (const [name,width] of [['desktop',1280],['phone',375]]) {
+    await page.setViewportSize({width,height:800});
+    expect(await page.locator('#account-delete-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    await page.screenshot({path:testInfo.outputPath('account-delete-'+name+'.png')});
+  }
+  await page.setViewportSize({width:1280,height:800});
+  await page.getByRole('button',{name:'Keep my account'}).click();
+  await expect(page.locator('#account-delete-dialog')).not.toBeVisible();
+  await page.getByRole('button',{name:'Delete my account'}).click();
+  await page.locator('#account-delete-password').fill('wrong-password');
+  await page.locator('#account-delete-btn').click();
+  await expect(page.locator('#account-delete-message')).toContainText('has not been deleted');
+  expect(db.accountDeleted).toBeUndefined();
+  await page.locator('#account-delete-password').fill('Example-test-only-42');
+  await page.locator('#account-delete-btn').click();
+  await expect(page.locator('#auth-message')).toContainText('have been deleted');
+  await expect(page.locator('#app-shell')).toBeHidden();
+  expect(db.accountDeleted).toBe(true);
+  expect(await page.evaluate(()=>localStorage.getItem('sb-njjhioejdqjwpeblrewb-auth-token'))).toBeNull();
+});
 test('the loved one setup page needs the full link and their consent',async({page})=>{
   await page.goto('/setup.html');
   await expect(page.locator('#setup-missing')).toBeVisible();
