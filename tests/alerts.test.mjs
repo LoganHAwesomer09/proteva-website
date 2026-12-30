@@ -256,7 +256,7 @@ test('the daily job is logged only when every part worked', async t => {
   withKey(t);
   let broken = false;
   const store = fakeStore(q => broken && q.table === 'device_installations' ? { error: new Error('down') } : { data: [] });
-  assert.deepEqual(await runDailyJob(store), { sent: 0, quiet: 0 });
+  assert.deepEqual(await runDailyJob(store), { sent: 0, quiet: 0, weekly: 0 });
   assert.equal(store.queries.filter(q => q.table === 'job_runs').length, 1);
   broken = true;
   await assert.rejects(runDailyJob(store), /Daily job failed/);

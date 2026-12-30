@@ -445,16 +445,29 @@ async function loadAlertSettings() {
   const epoch=state.epoch, box=$('alert-settings');
   box.disabled=true; message('alert-message');
   try {
-    const {data,error}=await sb.from('alert_settings').select('block_alerts').eq('user_id',state.user.id).maybeSingle();
+    const {data,error}=await sb.from('alert_settings').select('block_alerts,weekly_report').eq('user_id',state.user.id).maybeSingle();
     if (error) throw error;
     if (epoch!==state.epoch) return;
     box.dataset.saved=data?.block_alerts || 'instant';
     const choice=box.querySelector('input[value="'+box.dataset.saved+'"]');
     if (choice) choice.checked=true;
+    $('weekly-report').checked=data?.weekly_report!==false;
     box.disabled=false;
   } catch {
     if (epoch===state.epoch) message('alert-message','We couldn\u2019t load your alert setting. Please try again in a moment.');
   }
+}
+async function saveWeeklyReport(input) {
+  const box=$('alert-settings'), wanted=input.checked;
+  box.disabled=true; message('alert-message');
+  try {
+    const {error}=await sb.from('alert_settings').upsert({user_id:state.user.id,weekly_report:wanted,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+    if (error) throw error;
+    message('alert-message',wanted?'Saved. Your weekly report comes on Mondays while a loved one has a protected device.':'Saved. You won\u2019t get the weekly report.','success');
+  } catch {
+    input.checked=!wanted;
+    message('alert-message','We couldn\u2019t save that just now. Please try again.');
+  } finally { box.disabled=false; }
 }
 async function saveAlertSetting(input) {
   const box=$('alert-settings'), previous=box.dataset.saved;
@@ -1081,7 +1094,7 @@ $('device-name-form').addEventListener('submit',async event=>{
   $('copy-device-link').addEventListener('click',copyDeviceLink);
 $('share-device-link').addEventListener('click',shareDeviceLink);
 document.addEventListener('change',event=>{ if (event.target.matches('[data-followup]')) setFollowup(event.target); });
-$('alert-settings').addEventListener('change',event=>{ if (event.target.name==='block-alerts') saveAlertSetting(event.target); });
+$('alert-settings').addEventListener('change',event=>{ if (event.target.name==='block-alerts') saveAlertSetting(event.target); else if (event.target.id==='weekly-report') saveWeeklyReport(event.target); });
 $('checker-input').addEventListener('input',()=>{ $('checker-count').textContent=$('checker-input').value.length.toLocaleString()+' / 4,000 characters'; scheduleLinkPreview(); });
 // ---- Scam checker: photo attachment ----
 function clearCheckerImage() {

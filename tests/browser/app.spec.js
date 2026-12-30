@@ -632,6 +632,20 @@ test('scam alert emails default to right away, save a new choice, and roll back 
   await page.reload(); await openView(page,'settings');
   await expect(page.getByRole('radio',{name:/One daily summary/})).toBeChecked();
 });
+test('the weekly report has its own switch, on by default',async({page},testInfo)=>{
+  const db=await setup(page); await page.goto('/app.html'); await openView(page,'settings');
+  const weekly=page.getByRole('checkbox',{name:/Weekly report/});
+  await expect(weekly).toBeEnabled(); await expect(weekly).toBeChecked();
+  await page.locator('#alert-settings').scrollIntoViewIfNeeded(); await page.screenshot({path:testInfo.outputPath('weekly-setting.png')});
+  await weekly.click();
+  await expect(page.locator('#alert-message')).toContainText('won\u2019t get the weekly report');
+  expect(db.weekly).toBe(false); expect(db.alerts).toBeUndefined();
+  db.alertsFail=true; await weekly.click();
+  await expect(page.locator('#alert-message')).toContainText('couldn\u2019t save'); await expect(weekly).not.toBeChecked();
+  await page.reload(); await openView(page,'settings');
+  await expect(weekly).toBeEnabled(); await expect(weekly).not.toBeChecked();
+  await expect(page.getByRole('radio',{name:/Email me right away/})).toBeChecked();
+});
 test('deleting an account needs the right password, then signs out and clears the session',async({page},testInfo)=>{
   const db=await setup(page); await page.goto('/app.html');
   await openView(page,'settings');

@@ -43,8 +43,8 @@ export async function setup(page,options={}) {
       return send(200,[{id:row.id,followed_up_at:row.followed_up_at}]);
     }
     if (table==='alert_settings') {
-      if (method==='POST') { if (db.alertsFail) return send(500,{message:'Simulated failure'}); db.writes++; db.alerts=req.postDataJSON().block_alerts; return send(201,null); }
-      return send(200,db.alerts?[{block_alerts:db.alerts}]:[]);
+      if (method==='POST') { if (db.alertsFail) return send(500,{message:'Simulated failure'}); db.writes++; const body=req.postDataJSON(); db.alerts=body.block_alerts ?? db.alerts; db.weekly=body.weekly_report ?? db.weekly; return send(201,null); }
+      return send(200,db.alerts || db.weekly!==undefined?[{block_alerts:db.alerts || 'instant',weekly_report:db.weekly ?? true}]:[]);
     }
     if (table==='allowed_sites') return send(200,db.allowed);
     if (table==='device_installations') return db.devicesFail?send(500,{message:'Simulated failure'}):send(200,db.devices.filter(d=>(url.searchParams.has('person_id')?d.person_id===url.searchParams.get('person_id').slice(3):d.activated_at) && !d.revoked_at));
