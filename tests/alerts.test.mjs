@@ -47,7 +47,7 @@ test('alert emails never contain a clickable scam address and escape names', () 
   assert.ok(mail.html.includes('paypa1-secure[.]com'));
   assert.match(instantEmail({ personName: 'James', deviceLabel: 'iPhone', test: true }).subject, /protecting James’ iPhone/);
   const daily = dailyEmail([{ personName: 'Rose', host: 'a.example' }, { personName: 'Rose', host: 'a.example' }, { personName: 'Jon', host: 'b.example' }, { personName: 'Rose', host: 'x', test: true }]);
-  assert.equal(daily.subject, 'Proteva stopped 3 scam websites today');
+  assert.equal(daily.subject, 'Proteva stopped 3 scam websites in the last day');
   assert.equal((daily.html.match(/a\[\.\]example/g) || []).length, 1, 'the same site is listed once');
 });
 
@@ -101,10 +101,10 @@ test('daily summaries cover only unsent blocks from the last day, for caregivers
   });
   const mail = fakeMail();
   assert.equal(await sendDailySummaries(store, { fetchImpl: mail.fetchImpl, now: Date.parse('2026-12-22T14:00:00Z') }), 1);
-  assert.equal(mail.sent[0].subject, 'Proteva stopped 2 scam websites today');
+  assert.equal(mail.sent[0].subject, 'Proteva stopped 2 scam websites in the last day');
   const lookup = store.queries.find(q => q.table === 'activity' && q.op === 'select');
   assert.deepEqual(lookup.filters.find(f => f[0] === 'is'), ['is', 'alert_emailed_at', null]);
-  assert.deepEqual(lookup.filters.find(f => f[0] === 'gte'), ['gte', 'created_at', '2026-12-21T14:00:00.000Z']);
+  assert.deepEqual(lookup.filters.find(f => f[0] === 'gte'), ['gte', 'created_at', '2026-12-20T14:00:00.000Z'], 'looks back two days so a late run misses nothing');
   assert.deepEqual(store.queries.find(q => q.op === 'update').filters[0], ['in', 'id', ['r1', 'r2']]);
 });
 
@@ -221,4 +221,78 @@ test('the welcome email goes out for a caregiver\u2019s first protected device o
   others = []; mode = 'off';
   assert.equal(await sendWelcome(store, device, { fetchImpl: mail.fetchImpl }), false, 'not when alerts are off');
   assert.ok(!welcomeEmail({ personName: '<b>', deviceLabel: 'iPad' }).html.includes('<b>'));
+});
+
+// ---- Devices that have gone quiet, and the job log ----
+import { runDailyJob } from '../api/alerts-daily.js';
+import { sendQuietNotices, quietEmail } from '../lib/alerts.js';
+
+test('a protected device that goes quiet is reported once, unless alerts are off or the email fails', async t => {
+  withKey(t); withSigning(t);
+  let mode = null;
+  const store = fakeStore(q => {
+    if (q.table === 'alert_settings') return { data: mode ? { block_alerts: mode } : null };
+    if (q.table === 'protected_people') return { data: { name: 'Rose' } };
+    if (q.table === 'device_installations' && q.op === 'select') return { data: [{ id: 'd1', user_id: USER, person_id: PERSON, label: 'iPhone' }] };
+    return { data: null };
+  });
+  const marks = () => store.queries.filter(q => q.table === 'device_installations' && q.op === 'update');
+  const mail = fakeMail(), now = Date.parse('2026-12-30T14:00:00Z');
+  assert.equal(await sendQuietNotices(store, { fetchImpl: async () => new Response('', { status: 500 }), now }), 0);
+  assert.equal(marks().length, 0, 'a failed email is tried again the next day');
+  assert.equal(await sendQuietNotices(store, { fetchImpl: mail.fetchImpl, now }), 1);
+  assert.equal(mail.sent[0].subject, 'Proteva hasn\u2019t heard from Rose\u2019s iPhone');
+  assert.ok(mail.sent[0].headers['List-Unsubscribe']);
+  assert.equal(marks().length, 1); assert.ok(marks()[0].body.quiet_notified_at);
+  const { filters } = store.queries.find(q => q.table === 'device_installations' && q.op === 'select');
+  assert.deepEqual(filters, [['is', 'revoked_at', null], ['is', 'quiet_notified_at', null], ['lt', 'last_seen_at', '2026-12-27T14:00:00.000Z']]);
+  mode = 'off';
+  assert.equal(await sendQuietNotices(store, { fetchImpl: mail.fetchImpl, now }), 0);
+  assert.equal(mail.sent.length, 1);
+  assert.ok(!quietEmail({ personName: '<b>', deviceLabel: 'iPad' }).html.includes('<b>'));
+});
+
+test('the daily job is logged only when every part worked', async t => {
+  withKey(t);
+  let broken = false;
+  const store = fakeStore(q => broken && q.table === 'device_installations' ? { error: new Error('down') } : { data: [] });
+  assert.deepEqual(await runDailyJob(store), { sent: 0, quiet: 0 });
+  assert.equal(store.queries.filter(q => q.table === 'job_runs').length, 1);
+  broken = true;
+  await assert.rejects(runDailyJob(store), /Daily job failed/);
+  assert.equal(store.queries.filter(q => q.table === 'job_runs').length, 1);
+});
+
+test('visitors lose table-wide rights, the app keeps working, and job logs stay private', async t => {
+  const db = await PGlite.create();
+  t.after(() => db.close());
+  await db.exec(`
+    create role authenticated; create role anon; create role service_role bypassrls;
+    create schema auth; create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    grant usage on schema auth, public to authenticated, anon, service_role;
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+    insert into auth.users values ('${USER}');
+    create table public.protected_people (id uuid primary key default gen_random_uuid(), user_id uuid not null, name text);
+    create table public.activity (id uuid primary key default gen_random_uuid(), user_id uuid not null, person_id uuid, text text);
+    create table public.scam_checks (id uuid primary key default gen_random_uuid(), user_id uuid not null);
+    create table public.waitlist (email text primary key);
+    create table public.device_installations (id uuid primary key, person_id uuid);
+    alter table public.waitlist enable row level security;
+    create policy "Anyone can join the waitlist" on public.waitlist for insert to anon with check (true);
+  `);
+  for (const table of ['protected_people', 'activity', 'scam_checks']) await db.exec(`alter table public.${table} enable row level security; create policy own on public.${table} to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id)`);
+  await db.exec(await readFile(new URL('../supabase/migrations/20261230030000_quiet_devices_and_hardening.sql', import.meta.url), 'utf8'));
+  const as = role => db.exec('reset role; set role ' + role);
+  await as('anon');
+  for (const table of ['protected_people', 'activity', 'scam_checks', 'waitlist', 'job_runs']) await assert.rejects(db.exec('select * from public.' + table), /permission denied/, table);
+  await db.exec("insert into public.waitlist values ('a@example.test')");
+  await as('authenticated');
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [USER]);
+  for (const table of ['protected_people', 'activity', 'scam_checks', 'waitlist']) await assert.rejects(db.exec('truncate public.' + table), /permission denied/, table);
+  await db.exec("insert into public.waitlist values ('b@example.test')");
+  await db.exec(`insert into public.protected_people (user_id, name) values ('${USER}', 'Rose'); update public.protected_people set name = 'Rosie'; delete from public.protected_people`);
+  await assert.rejects(db.exec('select * from public.job_runs'), /permission denied/);
+  await as('service_role');
+  await db.exec("insert into public.job_runs (job) values ('alerts-daily') on conflict (job) do update set last_ok_at = now()");
 });

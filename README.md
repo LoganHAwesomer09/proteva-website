@@ -1,6 +1,6 @@
 # Proteva
 
-A dignity-first family safety prototype. The device agent is not built yet: family profiles and sample activity do not activate protection.
+A dignity-first family safety prototype. Scam-site blocking for iPhone and iPad (a DNS profile) is live for testing; every other kind of device protection is still planned. Family profiles and sample activity do not activate protection by themselves.
 
 ## Start locally
 

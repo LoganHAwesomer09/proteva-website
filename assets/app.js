@@ -11,6 +11,9 @@ const labels = {dashboard:'Overview',family:'Family',person:'Family member',hist
 const containers = {dashboard:'dashboard-content',family:'member-list',person:'person-content',history:'history-feed',profile:'profile-content'};
 const pending = new Set();
 let activeCounts = {};
+let protection = null; // person id -> 'on' or 'quiet', or null when it couldn't be loaded
+const QUIET_MS = 3*86400000; // matches QUIET_DAYS in lib/alerts.js
+const deviceQuiet = device => Date.now()-Date.parse(device.last_seen_at || device.activated_at)>QUIET_MS;
 let checkerController;
 let checkerImage = null; // { media_type, data } for an attached photo, or null
 let photoRevision=0;
@@ -51,6 +54,24 @@ async function memberCounts() {
   }
   if(request===state.request) activeCounts=counts;
 }
+// Which loved ones have a protected device. A failed read shows no status rather than a wrong one.
+async function loadProtection() {
+  const epoch=state.epoch, request=state.request;
+  let next=null;
+  try {
+    const {data,error}=await sb.from('device_installations').select('person_id,activated_at,last_seen_at').is('revoked_at',null).not('activated_at','is',null).limit(1000);
+    if (!error) {
+      next=new Map();
+      for (const device of data || []) if (next.get(device.person_id)!=='on') next.set(device.person_id,deviceQuiet(device)?'quiet':'on');
+    }
+  } catch { /* Leave the status unknown. */ }
+  if (epoch===state.epoch && request===state.request) protection=next;
+}
+function protectionPill(personId) {
+  if (!protection) return '';
+  const status=protection.get(personId);
+  return status==='on'?'<span class="pill">Protected</span>':status==='quiet'?'<span class="pill attention">Check device</span>':'<span class="pill neutral">Not set up</span>';
+}
 async function countActivity(tag, since, unresolved = false) {
   let query = sb.from('activity').select('id', {count:'exact', head:true}).eq('user_id',state.user.id);
   if (tag) query = query.eq('tag',tag);
@@ -67,9 +88,9 @@ async function activity(archived, person) {
 }
 function moreButton(more) { return more ? '<button class="btn btn-secondary" data-action="more">Load more activity</button>' : ''; }
 function memberHtml(person, compact = false) {
-  const details = [person.relationship, person.devices || person.device].filter(Boolean).join(' \u00b7 ') || 'Device setup pending';
+  const details = [person.relationship, person.devices || person.device].filter(Boolean).join(' \u00b7 ') || 'No details added';
   return '<div class="member"><button class="member-main" data-person="'+esc(person.id)+'"><span class="avatar">'+esc(initials(person.name))+'</span><span class="member-info"><strong>'+esc(person.name)+'</strong><small>'+esc(details)+'</small></span></button>' +
-    (compact ? icon('chevron-right') : (activeCounts[person.id]?'<span class="pill attention">'+activeCounts[person.id]+' active</span>':'<span class="pill neutral">Setup pending</span>')+'<div class="member-actions"><button class="icon-btn" data-edit="'+esc(person.id)+'" aria-label="Edit '+esc(person.name)+'" title="Edit member">'+icon('pencil')+'</button><button class="icon-btn danger" data-delete="'+esc(person.id)+'" aria-label="Remove '+esc(person.name)+'" title="Remove member">'+icon('trash-2')+'</button></div>')+'</div>';
+    (compact ? icon('chevron-right') : (activeCounts[person.id]?'<span class="pill attention">'+activeCounts[person.id]+' active</span>':protectionPill(person.id))+'<div class="member-actions"><button class="icon-btn" data-edit="'+esc(person.id)+'" aria-label="Edit '+esc(person.name)+'" title="Edit member">'+icon('pencil')+'</button><button class="icon-btn danger" data-delete="'+esc(person.id)+'" aria-label="Remove '+esc(person.name)+'" title="Remove member">'+icon('trash-2')+'</button></div>')+'</div>';
 }
 function feedItem(item, archived = false) {
   const person = state.members.find(p=>p.id===item.person_id);
@@ -122,14 +143,15 @@ function memberEmpty() {
 }
 async function dashboardHtml() {
   const since = new Date(Date.now() - 7*86400000).toISOString();
-  const [people, stopped, attention, week, active] = await Promise.all([members(),countActivity('stopped'),countActivity('attention',null,true),countActivity('stopped',since),activity(false)]);
+  const [people, stopped, attention, week, active] = await Promise.all([members(),countActivity('stopped'),countActivity('attention',null,true),countActivity('stopped',since),activity(false),loadProtection()]);
+  const covered=protection?people.filter(p=>protection.get(p.id)==='on').length:null;
   return '<div class="banner '+(attention?'attention':'')+'">'+icon(attention?'message-circle':'shield-check')+'<div><h2>'+(attention?attention+' item'+(attention===1?' needs':'s need')+' a conversation':people.length?'Your family space is up to date':'Let\u2019s start with someone you love')+'</h2><p>'+(attention?'See the suggested next steps below.':'No outstanding requests for your input.')+'</p></div></div>'+
-    '<div class="stats"><div class="stat"><div class="stat-top">Threats stopped'+icon('shield-check')+'</div><strong id="stat-stopped">'+stopped+'</strong><small>all recorded activity</small></div><div class="stat"><div class="stat-top">Family members'+icon('users')+'</div><strong id="stat-people">'+people.length+'</strong><small>device setup pending</small></div><div class="stat"><div class="stat-top">Needs your input'+icon('message-circle')+'</div><strong id="stat-attention">'+attention+'</strong><small>open items</small></div></div>'+
-    '<div class="dashboard-columns"><div><div class="section-head"><h2>What Proteva caught &amp; handled</h2></div>'+(active.rows.length?'<div class="feed">'+active.rows.map(item=>feedItem(item)).join('')+'</div>'+moreButton(active.more):empty('Nothing needs your attention','New activity will appear here. No device monitoring is active in this preview.'))+'</div><aside><div class="section-head"><h2>Your family</h2><button class="icon-btn" data-action="add-member" aria-label="Add family member" title="Add family member">'+icon('plus')+'</button></div>'+(people.length?people.slice(0,5).map(p=>memberHtml(p,true)).join('')+'<button class="btn btn-quiet full" data-view="family">View family'+icon('arrow-right')+'</button>':memberEmpty())+'<section class="digest"><p class="eyebrow">The last 7 days</p><h3>'+week+' recorded stop'+(week===1?'':'s')+'</h3><p>Includes archived activity. Sample events demonstrate how prevention will appear here.</p></section></aside></div>'+
+    '<div class="stats"><div class="stat"><div class="stat-top">Threats stopped'+icon('shield-check')+'</div><strong id="stat-stopped">'+stopped+'</strong><small>all recorded activity</small></div><div class="stat"><div class="stat-top">Family members'+icon('users')+'</div><strong id="stat-people">'+people.length+'</strong><small>'+(covered===null?'in your family':covered?covered+' with scam-site protection':'no devices protected yet')+'</small></div><div class="stat"><div class="stat-top">Needs your input'+icon('message-circle')+'</div><strong id="stat-attention">'+attention+'</strong><small>open items</small></div></div>'+
+    '<div class="dashboard-columns"><div><div class="section-head"><h2>What Proteva caught &amp; handled</h2></div>'+(active.rows.length?'<div class="feed">'+active.rows.map(item=>feedItem(item)).join('')+'</div>'+moreButton(active.more):empty('Nothing needs your attention','Scam websites stopped on a protected device will appear here.'))+'</div><aside><div class="section-head"><h2>Your family</h2><button class="icon-btn" data-action="add-member" aria-label="Add family member" title="Add family member">'+icon('plus')+'</button></div>'+(people.length?people.slice(0,5).map(p=>memberHtml(p,true)).join('')+'<button class="btn btn-quiet full" data-view="family">View family'+icon('arrow-right')+'</button>':memberEmpty())+'<section class="digest"><p class="eyebrow">The last 7 days</p><h3>'+week+' recorded stop'+(week===1?'':'s')+'</h3><p>Includes archived activity and any sample events you added.</p></section></aside></div>'+
     '<div class="demo-actions"><p>Get a feel for a calmer kind of protection.</p><button class="btn btn-quiet" data-action="simulate">'+icon('flask-conical')+'Explore a sample event</button></div>';
 }
 async function familyHtml() {
-  const [people] = await Promise.all([members(),memberCounts()]);
+  const [people] = await Promise.all([members(),memberCounts(),loadProtection()]);
   return people.length ? people.map(p=>memberHtml(p)).join('') : memberEmpty();
 }
 async function personHtml() {
@@ -139,8 +161,9 @@ async function personHtml() {
   const person = people.find(p=>p.id===id);
   if (!person) return empty('This profile is no longer available', 'Return to Family to see your current profiles.');
   const meta = [person.relationship, person.devices || person.device, person.birth_year ? 'Born '+person.birth_year : null].filter(Boolean).join(' \u00b7 ');
-  const protectedNow = devices?.some(device=>device.activated_at);
-  return '<header class="person-header"><span class="avatar">'+esc(initials(person.name))+'</span><div><h1 tabindex="-1">'+esc(person.name)+'</h1><p class="muted">'+esc(meta)+'</p>'+(protectedNow?'<span class="pill">'+icon('shield-check')+'Scam-site protection on</span>':'<span class="pill neutral">Device setup pending</span>')+'</div><button class="btn btn-secondary" data-edit="'+esc(id)+'">'+icon('pencil')+'Edit details</button></header>'+
+  const activated = devices?.filter(device=>device.activated_at) || [];
+  const protectedNow = activated.some(device=>!deviceQuiet(device));
+  return '<header class="person-header"><span class="avatar">'+esc(initials(person.name))+'</span><div><h1 tabindex="-1">'+esc(person.name)+'</h1><p class="muted">'+esc(meta)+'</p>'+(protectedNow?'<span class="pill">'+icon('shield-check')+'Scam-site protection on</span>':activated.length?'<span class="pill attention">Not heard from lately</span>':devices?'<span class="pill neutral">No device set up</span>':'')+'</div><button class="btn btn-secondary" data-edit="'+esc(id)+'">'+icon('pencil')+'Edit details</button></header>'+
     (person.notes?'<p class="person-notes">'+esc(person.notes)+'</p>':'')+
     deviceSectionHtml(person,devices)+
     '<div class="section-head"><h2>Current activity</h2></div>'+(active.rows.length?'<div class="feed">'+active.rows.map(item=>feedItem(item)).join('')+'</div>':empty('No open items','Nothing needs your input for this person.'))+
@@ -160,9 +183,10 @@ function deviceSectionHtml(person,devices) {
   const now=Date.now();
   const rows=devices.map(device=>{
     const waiting=!device.activated_at, expired=waiting && !(Date.parse(device.setup_expires_at)>now);
-    const status=!waiting?'Protected'+(device.last_seen_at?' \u00b7 last active '+dateLabel(device.last_seen_at):'')
+    const status=!waiting&&deviceQuiet(device)?'Not heard from since '+dateLabel(device.last_seen_at || device.activated_at)+'. Check that protection is still on.'
+      : !waiting?'Protected'+(device.last_seen_at?' \u00b7 last active '+dateLabel(device.last_seen_at):'')
       : expired?'Setup link expired. Set up again to send a new link.':'Waiting for setup \u00b7 link works until '+dateLabel(device.setup_expires_at,true);
-    return '<li class="device"><span class="device-icon">'+icon(waiting?'smartphone':'shield-check')+'</span><div><strong>'+esc(device.label)+'</strong><p class="muted">'+esc(status)+'</p></div><button class="btn btn-quiet" type="button" data-device-remove="'+esc(device.id)+'" data-device-label="'+esc(device.label)+'">Remove</button></li>';
+    return '<li class="device"><span class="device-icon">'+icon(waiting||deviceQuiet(device)?'smartphone':'shield-check')+'</span><div><strong>'+esc(device.label)+'</strong><p class="muted">'+esc(status)+'</p></div><button class="btn btn-quiet" type="button" data-device-remove="'+esc(device.id)+'" data-device-label="'+esc(device.label)+'">Remove</button></li>';
   }).join('');
   return '<div class="section-head"><h2>Scam-site protection</h2><button class="btn btn-secondary" type="button" data-device-setup="'+esc(person.id)+'" data-person-name="'+esc(person.name)+'">'+icon('smartphone')+'Set up an iPhone</button></div>'+
     (rows?'<ul class="device-list">'+rows+'</ul>':'<p class="muted device-empty">Blocks known scam websites on '+esc(person.name)+'\u2019s iPhone or iPad. Only blocked scam sites are shared with you; normal browsing is never recorded.</p>');
@@ -455,7 +479,7 @@ async function openUpgrade() {
         : asked.has(plan.plan)?'<span class="pill neutral">'+icon('check')+'We&rsquo;ll let you know</span>'
         : '<button class="btn btn-primary" type="button" data-notify-plan="'+esc(plan.plan)+'">Notify me</button>';
       const members=(Number.isInteger(plan.family_members)?' &middot; '+(plan.family_members===1?'protects 1 loved one':'protects up to '+plan.family_members+' loved ones'):'')
-        +(Number.isInteger(plan.devices_per_person)&&plan.devices_per_person>0?' &middot; '+plan.devices_per_person+' devices each (planned)':'');
+        +(Number.isInteger(plan.devices_per_person)&&plan.devices_per_person>0?' &middot; '+plan.devices_per_person+' protected devices each':'');
       const checks=plan.unlimited===true?'Unlimited scam checks':esc(plan.daily_checks)+' scam checks a day';
       return '<article class="upgrade-plan'+(current?' current':'')+'"><div><h3>'+esc(plan.display_name)+(Number.isInteger(plan.monthly_price_cents)?' <span>'+esc(priceLabel(plan.monthly_price_cents))+'</span>':'')+'</h3><p><strong>'+checks+'</strong>'+members+'</p></div>'+action+'</article>';
     }).join('') || empty('Plans are not available right now','Please try again in a moment.');
@@ -497,7 +521,7 @@ function clearSession() {
   for (const id of ['account-email','settings-email','user-initial']) $(id).textContent='';
   $('onboarding-content').replaceChildren(); $('delete-description').textContent='';
   usageRequest++; state.plan=null; $('usage-card').hidden=true; $('upgrade-plans').replaceChildren(); message('upgrade-message');
-  onboardDraft={name:'',relationship:'',devices:''}; activeCounts={};
+  onboardDraft={name:'',relationship:'',devices:''}; activeCounts={}; protection=null;
   $('app-shell').hidden=true; $('auth-screen').hidden=false;
   closeMenu(); setMobile(false); message('auth-message');
 }
@@ -661,7 +685,7 @@ async function saveMember(event) {
     const {data}=await result(query.select('id'));
     if (!data?.length) throw new Error('No row saved');
     if (epoch!==state.epoch) return;
-    $('member-dialog').close(); toast(id?'Family details updated.':'Family member added. Device setup is still pending.');
+    $('member-dialog').close(); toast(id?'Family details updated.':'Family member added. Open their page to set up a device.');
     await loadView();
   } catch(error) { if (epoch===state.epoch) message('member-message',errorText(error,'We couldn\u2019t save those details. Your changes are still here; please try again.')); }
   finally { busy(form,false); }
@@ -744,10 +768,10 @@ function renderOnboarding() {
   const next='<button class="btn btn-primary" data-action="ob-next">Continue'+icon('arrow-right')+'</button>';
   const back='<button class="btn btn-secondary" data-action="ob-back">'+icon('arrow-left')+'Back</button>';
   let content='';
-  if (step===0) content=icon('heart-handshake')+'<h2 id="onboarding-title" tabindex="-1">Welcome to your family space</h2><p>You\u2019re here because someone matters to you. We\u2019re glad you\u2019re here, too.</p><p>Let\u2019s create a profile together. This preview does not install software or start device protection.</p><div class="dialog-actions">'+next+'</div>';
+  if (step===0) content=icon('heart-handshake')+'<h2 id="onboarding-title" tabindex="-1">Welcome to your family space</h2><p>You\u2019re here because someone matters to you. We\u2019re glad you\u2019re here, too.</p><p>Let\u2019s create a profile together. Adding a profile doesn\u2019t put anything on their device.</p><div class="dialog-actions">'+next+'</div>';
   if (step===1) content=icon('hand-heart')+'<h2 id="onboarding-title" tabindex="-1">With them. Never behind their back.</h2><p>Your loved one deserves to understand what Proteva does and to choose it for themselves.</p><label class="consent"><input type="checkbox" id="ob-consent" '+(state.consent?'checked':'')+'><span>I\u2019ll involve my loved one and get their agreement before setting up device protection.</span></label><div id="ob-consent-message" class="message" role="alert" hidden></div><div class="dialog-actions">'+back+next+'</div>';
   if (step===2) content='<h2 id="onboarding-title" tabindex="-1">Who are you looking out for?</h2><p>A few details now. You can add more later.</p><form id="onboarding-form"><div id="ob-message" class="message" role="alert" hidden></div><div class="field"><label for="ob-name">Their name</label><input id="ob-name" value="'+esc(onboardDraft.name)+'" required maxlength="100" placeholder="e.g. Rose"></div><div class="field"><label for="ob-relationship">Relationship <span class="optional">(optional)</span></label><select id="ob-relationship">'+relationshipOptions+'</select></div><div class="field"><label for="ob-devices">Devices <span class="optional">(optional)</span></label><input id="ob-devices" value="'+esc(onboardDraft.devices)+'" maxlength="160" placeholder="e.g. iPhone, iPad"></div><div class="dialog-actions"><button type="button" class="btn btn-secondary" data-action="ob-back">Back</button><button class="btn btn-primary" type="submit">Add &amp; continue</button></div></form>';
-  if (step===3) content=icon('circle-check')+'<h2 id="onboarding-title" tabindex="-1">A thoughtful first step</h2><p>'+esc(onboardDraft.name)+'\u2019s profile is ready. Device protection is not active yet.</p><p>You can now explore the dashboard and see how Proteva will keep important information clear and calm.</p><div class="dialog-actions"><button class="btn btn-primary" data-action="ob-finish">Go to my dashboard</button></div>';
+  if (step===3) content=icon('circle-check')+'<h2 id="onboarding-title" tabindex="-1">A thoughtful first step</h2><p>'+esc(onboardDraft.name)+'\u2019s profile is ready. Device protection is not active yet.</p><p>When you\u2019re both ready, open their page under Family to set up their iPhone. Device protection is part of the paid plans.</p><div class="dialog-actions"><button class="btn btn-primary" data-action="ob-finish">Go to my dashboard</button></div>';
   $('onboarding-content').innerHTML='<div class="ob-step">'+content+(step<3?'<button class="btn btn-quiet full" data-action="ob-skip">I\u2019ll finish later</button>':'')+'</div>';
   if ($('ob-relationship')) $('ob-relationship').value=onboardDraft.relationship;
   icons(); $('onboarding-title').focus();

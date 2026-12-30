@@ -46,7 +46,7 @@ export async function setup(page,options={}) {
       if (method==='POST') { if (db.alertsFail) return send(500,{message:'Simulated failure'}); db.writes++; db.alerts=req.postDataJSON().block_alerts; return send(201,null); }
       return send(200,db.alerts?[{block_alerts:db.alerts}]:[]);
     }
-    if (table==='device_installations') return send(200,db.devices.filter(d=>d.person_id===url.searchParams.get('person_id')?.slice(3) && !d.revoked_at));
+    if (table==='device_installations') return db.devicesFail?send(500,{message:'Simulated failure'}):send(200,db.devices.filter(d=>(url.searchParams.has('person_id')?d.person_id===url.searchParams.get('person_id').slice(3):d.activated_at) && !d.revoked_at));
     let rows=table==='protected_people'?db.people:table==='scam_checks'?db.checks:db.activity;
     let filtered=rows.filter(row=>[...url.searchParams].every(([key,value])=>{
       if (value.startsWith('eq.')) return String(row[key])===value.slice(3);

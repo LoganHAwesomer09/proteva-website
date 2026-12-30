@@ -66,7 +66,7 @@ function resolverFor(origin) {
       // The first lookup activates the device and retires its setup link.
       const store = requireStore();
       if (installation.activated_at) {
-        await store.from('device_installations').update({ last_seen_at: time }).eq('id', installation.id);
+        await store.from('device_installations').update({ last_seen_at: time, quiet_notified_at: null }).eq('id', installation.id);
         return;
       }
       installation.activated_at = time;
@@ -91,14 +91,16 @@ function resolverFor(origin) {
 // answered, the database is reachable and the scam list is loaded. No private data.
 async function health(origin) {
   const timed = (promise, ms) => Promise.race([promise, new Promise(resolve => setTimeout(() => resolve(false), ms))]);
-  const [upstream, database] = await Promise.all([
+  const [upstream, database, dailyJob] = await Promise.all([
     timed(resolverFor(origin).checkUpstream(), 6000),
-    timed((async () => { const { error } = await requireStore().from('device_installations').select('id').limit(1); return !error; })().catch(() => false), 4000)
+    timed((async () => { const { error } = await requireStore().from('device_installations').select('id').limit(1); return !error; })().catch(() => false), 4000),
+    // Reported for the daily monitor only; a late email job doesn't make the filter unhealthy.
+    timed((async () => { const { data } = await requireStore().from('job_runs').select('last_ok_at').eq('job', 'alerts-daily').maybeSingle(); return Date.now() - Date.parse(data?.last_ok_at) < 26 * 3600000; })().catch(() => false), 4000)
   ]);
   const current = await timed(Promise.resolve(getPolicy(origin)), 8000) || policy;
   const scamSites = current.size;
   const ok = upstream && database && scamSites > 10000;
-  return new Response(JSON.stringify({ ok, upstream, database, scamSites }), { status: ok ? 200 : 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  return new Response(JSON.stringify({ ok, upstream, database, scamSites, dailyJob }), { status: ok ? 200 : 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 }
 
 async function handle(request) {

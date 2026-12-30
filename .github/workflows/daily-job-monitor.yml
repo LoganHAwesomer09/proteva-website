@@ -1,0 +1,22 @@
+name: Daily email job monitor
+# The daily summaries and "gone quiet" notices run on Vercel Cron at about 14:00 UTC.
+# This checks later in the day that the job finished; when it didn't, GitHub emails the
+# account that owns this workflow (Settings > Notifications > Actions).
+on:
+  schedule:
+    - cron: '23 17 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  daily-job:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check that the daily job finished in the last day
+        run: |
+          body=$(curl -sS --max-time 30 --retry 3 --retry-delay 20 --retry-all-errors https://getproteva.com/filter-health || true)
+          echo "$body"
+          if echo "$body" | grep -q '"dailyJob":true'; then exit 0; fi
+          echo "::error::The daily email job has not finished in the last day. Check CRON_SECRET and the Cron Jobs page in Vercel."
+          exit 1

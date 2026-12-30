@@ -280,8 +280,8 @@ test('upgrade dialog lists plan limits and records interest without charging',as
   await expect(dialog).toContainText('$20 / month');
   await expect(dialog.locator('.upgrade-plan').nth(0)).toContainText('5 scam checks a day · protects 1 loved one');
   await expect(dialog.locator('.upgrade-plan').nth(0)).not.toContainText('devices');
-  await expect(dialog.locator('.upgrade-plan').nth(1)).toContainText('protects up to 2 loved ones · 2 devices each (planned)');
-  await expect(dialog.locator('.upgrade-plan').nth(3)).toContainText('Unlimited scam checks · protects up to 10 loved ones · 5 devices each (planned)');
+  await expect(dialog.locator('.upgrade-plan').nth(1)).toContainText('protects up to 2 loved ones · 2 protected devices each');
+  await expect(dialog.locator('.upgrade-plan').nth(3)).toContainText('Unlimited scam checks · protects up to 10 loved ones · 5 protected devices each');
   await expect(dialog.locator('.upgrade-plan').nth(3)).not.toContainText('300');
   await expect(dialog.locator('.upgrade-plan.current')).toContainText('Free');
   await expect(dialog.locator('.upgrade-plan').nth(3)).toContainText('let you know');
@@ -484,6 +484,31 @@ test('caregivers can create an iPhone setup link, see its status, and remove a d
   await page.locator('[data-device-remove]').click();
   await expect(page.locator('.device')).toHaveCount(0);
   expect(db.pairRequests[1]).toEqual({action:'remove',installationId:db.devices[0].id});
+});
+test('family and overview show who is protected, who has gone quiet, and nothing when unknown',async({page},testInfo)=>{
+  const db=await setup(page), now=new Date().toISOString(), old=new Date(Date.now()-5*86400000).toISOString();
+  await page.goto('/app.html'); await expect(page.locator('#dashboard-content')).toContainText('no devices protected yet');
+  await openView(page,'family'); db.activity.length=0;
+  db.devices.push({id:'d1',person_id:db.people[0].id,label:'iPhone',created_at:old,activated_at:old,last_seen_at:now,setup_expires_at:old});
+  await openView(page,'dashboard'); await expect(page.locator('#dashboard-content')).toContainText('1 with scam-site protection');
+  await openView(page,'family'); await expect(page.locator('#member-list .pill')).toHaveText('Protected');
+  db.devices[0].last_seen_at=old;
+  await openView(page,'dashboard'); await openView(page,'family'); await expect(page.locator('#member-list .pill')).toHaveText('Check device');
+  await page.locator('#member-list [data-person]').click();
+  await expect(page.locator('.device')).toContainText('Not heard from since');
+  await expect(page.locator('.person-header .pill')).toHaveText('Not heard from lately');
+  db.devicesFail=true;
+  await openView(page,'family'); await expect(page.locator('#member-list .member')).toHaveCount(1);
+  await expect(page.locator('#member-list .pill')).toHaveCount(0);
+  await openView(page,'help');
+  for (const item of await page.locator('#view-help details').all()) await item.locator('summary').click();
+  await expect(page.locator('#view-help')).toContainText('Android phones and computers aren\u2019t supported yet');
+  await expect(page.locator('#view-help')).not.toContainText('still being built');
+  expect((await new AxeBuilder({page}).include('#view-help').analyze()).violations).toEqual([]);
+  await page.screenshot({path:testInfo.outputPath('help-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:375,height:800});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.goto('/me.html'); await page.screenshot({path:testInfo.outputPath('me-phone.png'),fullPage:true});
 });
 test('Free accounts are offered plans instead of a setup link',async({page})=>{
   const db=await setup(page); db.pairResponse={status:403,body:{reason:'plan',error:'Device protection is included with the Home, Family and Shield plans.'}};

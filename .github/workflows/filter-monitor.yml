@@ -1,8 +1,9 @@
 name: Scam-site filter monitor
 # Loved ones' iPhones send every website lookup through Proteva's filter, so an outage
-# matters. This checks the live filter every 5 minutes; when a run fails, GitHub emails
+# matters. This asks to check the live filter every 5 minutes; when a run fails, GitHub emails
 # the account that owns this workflow (Settings > Notifications > Actions).
-# GitHub may delay scheduled runs by several minutes when it is busy.
+# GitHub treats schedules as best effort: in December 2026 runs were really 4 to 8 hours
+# apart, so this is a backstop. Use a dedicated uptime service for fast outage alerts.
 on:
   schedule:
     - cron: '*/5 * * * *'
