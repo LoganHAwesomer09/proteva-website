@@ -64,6 +64,12 @@ test('the policy blocks listed scam hosts and their subdomains, never big compan
     assert.equal(policy.decide(safe), null, safe);
 });
 
+test('legitimate services the public list has named by mistake stay reachable, but scam pages near them do not', () => {
+  const policy = createPolicy(parseList(['cdn.ampproject.org', 'cdn.jotfor.ms', 'd.agkn.com', 'bit.ly', 'lgin.msa.trafficmanager.net', 'account-na.docusign.com.akadns.net', 'typeform.com', 'evil.typeform.com', 'evil.trafficmanager.net', 'bit.ly.evil.example', 'ampproject.org.evil.example'].join('\n')));
+  for (const safe of ['cdn.ampproject.org', 'cdn.jotfor.ms', 'd.agkn.com', 'bit.ly', 'lgin.msa.trafficmanager.net', 'account-na.docusign.com.akadns.net', 'typeform.com', 'good.typeform.com']) assert.equal(policy.decide(safe), null, safe);
+  for (const scam of ['evil.typeform.com', 'evil.trafficmanager.net', 'bit.ly.evil.example', 'ampproject.org.evil.example']) assert.equal(policy.decide(scam)?.reason, 'scam-list', scam);
+});
+
 function resolverWith(t, options = {}) {
   const calls = { upstream: 0, recorded: [], touched: 0, lookups: 0 };
   const installation = options.installation === undefined ? { id: 'install-1', user_id: 'user-1', person_id: 'person-1', revoked_at: null, activated_at: null } : options.installation;

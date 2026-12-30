@@ -65,7 +65,8 @@ test('sample events stay labeled and expand correctly in a person view',async({p
   await expect(page.locator('#simulation-dialog')).not.toBeVisible();
   expect(db.activity.at(-1).text).toMatch(/^Sample:/);
   await openView(page,'family');
-  await expect(page.locator('#member-list .pill')).toHaveText('3 active');
+  await expect(page.locator('#member-list .pill')).toHaveText('Not set up');
+  await expect(page.locator('#member-list .member-info')).toContainText('3 open activity items');
   await page.locator('#member-list [data-person]').click();
   await page.locator('#person-content summary').first().click();
   await expect(page.locator('#person-content .detail').first()).toBeVisible();
@@ -536,6 +537,14 @@ test('Free accounts are offered plans instead of a setup link',async({page})=>{
   await expect(page.locator('#device-dialog')).not.toBeVisible();
   await expect(page.locator('#toast')).toContainText('Home, Family and Shield');
 });
+test('pages and scripts all ask for the same version, so updates never mix old and new files',async({page})=>{
+  const asked=[]; page.on('request',request=>{ const url=new URL(request.url()); if (/^\/assets\/.*\.(js|css)$/.test(url.pathname)) asked.push(url); });
+  await setup(page); await page.goto('/app.html'); await expect(page.locator('#dashboard-content .stats')).toBeVisible();
+  expect(asked.length).toBeGreaterThan(5);
+  expect(new Set(asked.map(url=>url.searchParams.get('v'))).size).toBe(1);
+  expect(asked[0].searchParams.get('v')).toMatch(/^[0-9a-f]{10}$/);
+  expect(new Set(asked.map(url=>url.pathname)).size).toBe(asked.length);
+});
 test('scam alert emails default to right away, save a new choice, and roll back on failure',async({page})=>{
   const db=await setup(page);
   await page.goto('/app.html');
@@ -547,7 +556,7 @@ test('scam alert emails default to right away, save a new choice, and roll back 
   await expect(page.locator('#alert-message')).toContainText('one summary email each morning');
   expect(db.alerts).toBe('daily');
   db.alertsFail=true;
-  await page.getByRole('radio',{name:/Don.t email me/}).check();
+  await page.getByRole('radio',{name:/Don.t email me/}).click(); // not check(): the rollback can win the race
   await expect(page.locator('#alert-message')).toContainText('couldn\u2019t save');
   await expect(page.getByRole('radio',{name:/One daily summary/})).toBeChecked();
   await page.reload(); await openView(page,'settings');

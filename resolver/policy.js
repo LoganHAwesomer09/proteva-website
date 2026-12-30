@@ -24,10 +24,25 @@ const NEVER_BLOCK = [
   'walmart.com', 'costco.com', 'target.com', 'ebay.com', 'bestbuy.com',
   'verizon.com', 't-mobile.com', 'att.com', 'xfinity.com', 'comcast.net',
   'twitter.com', 'x.com', 'twimg.com', 'linkedin.com', 'pinterest.com', 'reddit.com', 'tiktok.com', 'snapchat.com', 'zoom.us',
-  'dropbox.com', 'docusign.com', 'docusign.net', 'adobe.com', 'cloudflare.com', 'akamaihd.net', 'akamaized.net', 'edgekey.net', 'edgesuite.net', 'fastly.net', 'github.com', 'githubusercontent.com', 'wikipedia.org', 'wikimedia.org'
+  'dropbox.com', 'docusign.com', 'docusign.net', 'adobe.com', 'cloudflare.com', 'akamaihd.net', 'akamaized.net', 'edgekey.net', 'edgesuite.net', 'fastly.net', 'github.com', 'githubusercontent.com', 'wikipedia.org', 'wikimedia.org', 'archive.org',
+  // Shared parts that many real websites load: news pages, forms, payments, fonts and ads.
+  // The public list has named some of these by mistake (December 2026: cdn.ampproject.org,
+  // cdn.jotfor.ms, d.agkn.com and Microsoft and DocuSign sign-in hosts).
+  'ampproject.org', 'ampproject.net', 'jotfor.ms', 'jotform.com', 'agkn.com', 'msa.trafficmanager.net', 'akadns.net', 'akamai.net', 'auth.formstack.com',
+  'jsdelivr.net', 'unpkg.com', 'cdnjs.com', 'jquery.com', 'bootstrapcdn.com', 'fontawesome.com', 'typekit.net', 'recaptcha.net', 'ggpht.com', 'android.com', 'gravatar.com', 'wp.com', 'wixstatic.com', 'parastorage.com', 'squarespace-cdn.com', 'shopify.com', 'shopifycdn.com', 'shop.app', 'stripe.com', 'stripe.network', 'braintreegateway.com', 'klarna.com', 'affirm.com',
+  'googlesyndication.com', 'googleadservices.com', 'googletagservices.com', '2mdn.net', 'criteo.com', 'criteo.net', 'taboola.com', 'outbrain.com', 'adnxs.com', 'rubiconproject.com', 'pubmatic.com', 'casalemedia.com', 'openx.net', 'adsrvr.org', 'demdex.net', 'omtrdc.net', 'scorecardresearch.com', 'doubleverify.com', 'adsafeprotected.com',
+  // Link shorteners. Blocking one breaks every link made with it; the scam website a bad
+  // short link leads to is still blocked by its own name.
+  'bit.ly', 'tinyurl.com', 't.co', 'youtu.be', 'lnkd.in', 'ow.ly', 'buff.ly', 'fb.me',
+  // Everyday services.
+  'yahoo.com', 'yimg.com', 'aol.com', 'duckduckgo.com', 'mozilla.org', 'samsung.com', 'roku.com', 'slack.com', 'weather.com', 'cnn.com', 'foxnews.com', 'nytimes.com', 'usatoday.com', 'espn.com',
+  'cvs.com', 'walgreens.com', 'webmd.com', 'mayoclinic.org', 'goodrx.com', 'aarp.org', 'va.gov', 'usa.gov', 'cdc.gov', 'nih.gov',
+  'homedepot.com', 'lowes.com', 'kroger.com', 'samsclub.com', 'etsy.com', 'uber.com', 'lyft.com', 'doordash.com', 'airbnb.com', 'booking.com', 'expedia.com',
+  'navyfederal.org', 'usaa.com', 'pnc.com', 'truist.com', 'ally.com', 'fidelity.com', 'vanguard.com', 'schwab.com', 'intuit.com', 'creditkarma.com', 'experian.com', 'equifax.com', 'transunion.com'
 ];
 // Hosting platforms: individual sites under them can be blocked, but never the platform itself.
-const PLATFORMS = ['weebly.com', 'weeblysite.com', 'wixsite.com', 'wix.com', '000webhostapp.com', 'firebaseapp.com', 'web.app', 'pages.dev', 'workers.dev', 'netlify.app', 'github.io', 'blogspot.com', 'square.site', 'webflow.io', 'glitch.me', 'herokuapp.com', 'azurewebsites.net', 'myshopify.com', 'godaddysites.com', 'notion.site', 'canva.site', 'carrd.co', 'framer.website', 'ipfs.io'];
+const PLATFORMS = ['weebly.com', 'weeblysite.com', 'wixsite.com', 'wix.com', '000webhostapp.com', 'firebaseapp.com', 'web.app', 'pages.dev', 'workers.dev', 'netlify.app', 'github.io', 'blogspot.com', 'square.site', 'webflow.io', 'glitch.me', 'herokuapp.com', 'azurewebsites.net', 'myshopify.com', 'godaddysites.com', 'notion.site', 'canva.site', 'carrd.co', 'framer.website', 'ipfs.io',
+  'appspot.com', 'run.app', 'cloudfunctions.net', 'firebaseio.com', 'page.link', 'app.link', 'onelink.me', 'azure.com', 'cloudapp.azure.com', 'azurefd.net', 'trafficmanager.net', 'elasticbeanstalk.com', 'r2.dev', 'b-cdn.net', 'replit.app', 'netlify.com', 'gitbook.io', 'readthedocs.io', 'squarespace.com', 'wordpress.com', 'tumblr.com', 'medium.com', 'substack.com', 'typeform.com', 'wufoo.com', 'formstack.com', 'hs-sites.com', 'hubspotlinks.com', 'sendgrid.net', 'zendesk.com', 'freshdesk.com', 'box.com', 'mediafire.com', 'secureserver.net'];
 
 const neverBlock = new Set(NEVER_BLOCK);
 const platforms = new Set(PLATFORMS);

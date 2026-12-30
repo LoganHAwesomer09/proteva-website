@@ -88,9 +88,10 @@ async function activity(archived, person) {
 }
 function moreButton(more) { return more ? '<button class="btn btn-secondary" data-action="more">Load more activity</button>' : ''; }
 function memberHtml(person, compact = false) {
-  const details = [person.relationship, person.devices || person.device].filter(Boolean).join(' \u00b7 ') || 'No details added';
+  const open = compact ? 0 : activeCounts[person.id];
+  const details = [person.relationship, person.devices || person.device, open ? open+' open activity item'+(open===1?'':'s') : null].filter(Boolean).join(' \u00b7 ') || 'No details added';
   return '<div class="member"><button class="member-main" data-person="'+esc(person.id)+'"><span class="avatar">'+esc(initials(person.name))+'</span><span class="member-info"><strong>'+esc(person.name)+'</strong><small>'+esc(details)+'</small></span></button>' +
-    (compact ? icon('chevron-right') : (activeCounts[person.id]?'<span class="pill attention">'+activeCounts[person.id]+' active</span>':protectionPill(person.id))+'<div class="member-actions"><button class="icon-btn" data-edit="'+esc(person.id)+'" aria-label="Edit '+esc(person.name)+'" title="Edit member">'+icon('pencil')+'</button><button class="icon-btn danger" data-delete="'+esc(person.id)+'" aria-label="Remove '+esc(person.name)+'" title="Remove member">'+icon('trash-2')+'</button></div>')+'</div>';
+    (compact ? icon('chevron-right') : protectionPill(person.id)+'<div class="member-actions"><button class="icon-btn" data-edit="'+esc(person.id)+'" aria-label="Edit '+esc(person.name)+'" title="Edit member">'+icon('pencil')+'</button><button class="icon-btn danger" data-delete="'+esc(person.id)+'" aria-label="Remove '+esc(person.name)+'" title="Remove member">'+icon('trash-2')+'</button></div>')+'</div>';
 }
 function feedItem(item, archived = false) {
   const person = state.members.find(p=>p.id===item.person_id);
