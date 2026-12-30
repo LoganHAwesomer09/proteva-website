@@ -61,6 +61,11 @@ function resolverFor(origin) {
       if (retiredError) throw retiredError;
       return retired ? { id: null, user_id: null, person_id: null, revoked_at: retired.retired_at, activated_at: null } : null;
     },
+    async allowedHosts(installation) {
+      const { data, error } = await requireStore().from('allowed_sites').select('host').eq('person_id', installation.person_id);
+      if (error) throw error;
+      return data.map(site => site.host);
+    },
     async touch(installation) {
       const time = new Date().toISOString();
       // The first lookup activates the device. From then on its setup link can't download

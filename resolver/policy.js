@@ -65,6 +65,20 @@ export function isProtected(host) {
   return platforms.has(host) || (host.startsWith('www.') && platforms.has(host.slice(4)));
 }
 
+// Does a set of allowed hostnames include this one, or a parent of it?
+export function covers(hosts, name) {
+  const host = normalizeHost(name);
+  return !!host && parents(host).some(parent => hosts.has(parent));
+}
+
+// The name to save when a caregiver allows a blocked site: without "www." so the whole site
+// opens. Proteva's test address can't be allowed, or it could no longer prove protection is on.
+export function allowableHost(name) {
+  const host = normalizeHost(name);
+  if (!host || host === TEST_HOST) return null;
+  return host.startsWith('www.') && host.slice(4).includes('.') ? host.slice(4) : host;
+}
+
 // list: a Set of lower-case hostnames. A listed name also blocks its subdomains.
 export function createPolicy(list = new Set()) {
   return {

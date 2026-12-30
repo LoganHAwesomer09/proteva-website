@@ -5,6 +5,7 @@
 // Privacy: normal lookups are passed to the upstream resolver and never stored.
 // Only blocked names are recorded, as caregiver activity for the paired loved one.
 import { parseQuery, blockedResponse, refusedResponse, serverFailureResponse, decodeBase64Url } from './dns.js';
+import { covers } from './policy.js';
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const DNS_TYPE = 'application/dns-message';
@@ -20,6 +21,7 @@ const answer = body => new Response(body, { status: 200, headers: { 'Content-Typ
 //   getPolicy(): the current policy (may be async while the scam list loads)
 //   findInstallation(tokenHash): { id, user_id, person_id, revoked_at, activated_at } or null
 //   recordBlock(installation, decision, hourKey): stores one caregiver activity row
+//   allowedHosts(installation): hostnames the caregiver has allowed for this loved one
 //   touch(installation): marks the device as recently active
 //   upstreams: DoH URLs for normal lookups, in order of preference
 //
@@ -34,8 +36,9 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), ms); })]).finally(() => clearTimeout(timer));
 }
 
-export function createResolver({ getPolicy, findInstallation, recordBlock, touch = async () => {}, upstreams = UPSTREAMS, fetchImpl = fetch, now = () => Date.now(), cacheMs = 300000, databaseTimeoutMs = 2500, upstreamTimeoutMs = 2500 }) {
+export function createResolver({ getPolicy, findInstallation, recordBlock, allowedHosts = async () => [], touch = async () => {}, upstreams = UPSTREAMS, fetchImpl = fetch, now = () => Date.now(), cacheMs = 300000, databaseTimeoutMs = 2500, upstreamTimeoutMs = 2500 }) {
   const installations = new Map(); // tokenHash -> { value, until }
+  const allowed = new Map(); // person_id -> { hosts, until }
   const rates = new Map(); // tokenHash -> { count, until }
   const recorded = new Map(); // installation + host + hour -> until
   const upstreamDownUntil = new Map(); // url -> time it may be tried first again
@@ -55,6 +58,19 @@ export function createResolver({ getPolicy, findInstallation, recordBlock, touch
     installations.set(hash, { value, until: now() + (value ? cacheMs : 60000) });
     if (value && !value.revoked_at) touch(value).catch(() => {});
     return value;
+  }
+  // Asked only when a site is about to be blocked, so ordinary lookups never wait for it.
+  // Kept for a minute. If it can't be read, the last known list is used; with none, block.
+  async function isAllowed(installation, host) {
+    let entry = allowed.get(installation.person_id);
+    if (!entry || entry.until <= now()) {
+      let hosts = entry?.hosts || new Set();
+      try { hosts = new Set(await withTimeout(allowedHosts(installation), 1500)); } catch { /* keep the last list */ }
+      if (allowed.size > 5000) allowed.clear();
+      entry = { hosts, until: now() + 60000 };
+      allowed.set(installation.person_id, entry);
+    }
+    return covers(entry.hosts, host);
   }
   function withinRate(hash) {
     const time = now();
@@ -114,6 +130,7 @@ export function createResolver({ getPolicy, findInstallation, recordBlock, touch
     if (unavailable || !installation.revoked_at) {
       let decision = null;
       try { decision = (await getPolicy()).decide(parsed.name); } catch { /* fail open */ }
+      if (decision && !unavailable && decision.reason !== 'test' && await isAllowed(installation, decision.host)) decision = null;
       if (decision) {
         if (!unavailable) {
           // A site counts once per device per hour (one page load looks a name up many

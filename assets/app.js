@@ -12,6 +12,9 @@ const containers = {dashboard:'dashboard-content',family:'member-list',person:'p
 const pending = new Set();
 let activeCounts = {};
 let protection = null; // person id -> 'on' or 'quiet', or null when it couldn't be loaded
+let allowedSites = []; // sites the caregiver allowed: { id, person_id, host }
+let allowing = null; // the blocked item in the Allow window
+const TEST_SITE = 'scam-test.getproteva.com';
 const QUIET_MS = 3*86400000; // matches QUIET_DAYS in lib/alerts.js
 const deviceQuiet = device => Date.now()-Date.parse(device.last_seen_at || device.activated_at)>QUIET_MS;
 let checkerController;
@@ -72,6 +75,65 @@ function protectionPill(personId) {
   const status=protection.get(personId);
   return status==='on'?'<span class="pill">Protected</span>':status==='quiet'?'<span class="pill attention">Check device</span>':'<span class="pill neutral">Not set up</span>';
 }
+// Without this list every blocked site simply offers "Allow"; allowing twice is harmless.
+async function loadAllowed() {
+  const epoch=state.epoch, request=state.request;
+  let next=[];
+  try {
+    const {data,error}=await sb.from('allowed_sites').select('id,person_id,host').eq('user_id',state.user.id).order('host').limit(1000);
+    if (!error) next=data || [];
+  } catch { /* Offer Allow. */ }
+  if (epoch===state.epoch && request===state.request) allowedSites=next;
+}
+const blockedHost = item => { const host=String(item.device_event_key || '').split(' ')[0]; return host===TEST_SITE?'':host; };
+function allowControl(item) {
+  const host=blockedHost(item);
+  if (!host || !item.person_id) return '';
+  if (allowedSites.some(site=>site.person_id===item.person_id && (host===site.host || host.endsWith('.'+site.host)))) return '<span class="pill neutral">Now allowed</span>';
+  return '<button class="link-btn" type="button" data-allow="'+esc(item.id)+'" data-host="'+esc(host)+'" data-person-id="'+esc(item.person_id)+'" aria-label="Allow '+esc(host)+'">Allow this site</button>';
+}
+function allowedHtml(person) {
+  const sites=allowedSites.filter(site=>site.person_id===person.id);
+  if (!sites.length) return '';
+  return '<details class="faq allowed-sites"><summary>Websites you&rsquo;ve allowed ('+sites.length+')</summary><ul>'+sites.map(site=>'<li><span>'+esc(site.host)+'</span><button class="btn btn-quiet" type="button" data-unallow="'+esc(site.id)+'" data-host="'+esc(site.host)+'" aria-label="Block '+esc(site.host)+' again">Block again</button></li>').join('')+'</ul></details>';
+}
+function openAllow(button) {
+  const name=state.members.find(person=>person.id===button.dataset.personId)?.name || 'your loved one';
+  allowing={id:button.dataset.allow,host:button.dataset.host,name};
+  $('allow-host').textContent=allowing.host;
+  $('allow-text').textContent='This website is on a list of known scam sites. Those lists are sometimes wrong. If you allow it, Proteva stops blocking it on '+name+'\u2019s devices only.';
+  message('allow-message'); showDialog('allow-dialog');
+}
+async function siteRequest(body) {
+  const {data,error}=await sb.auth.getSession();
+  if (error || !data.session) throw new Error('Please sign in again.');
+  const response=await fetch('/api/site-allow',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify(body)});
+  const answer=await response.json().catch(()=>({}));
+  if (!response.ok) throw new Error(typeof answer.error==='string'?answer.error:'We couldn\u2019t save that just now. Please try again.');
+}
+async function confirmAllow() {
+  const item=allowing, epoch=state.epoch;
+  if (!item || pending.has('allow')) return;
+  pending.add('allow'); busy($('allow-dialog'),true); message('allow-message');
+  try {
+    await siteRequest({action:'allow',activityId:item.id});
+    if (epoch!==state.epoch) return;
+    busy($('allow-dialog'),false); $('allow-dialog').close();
+    toast('Allowed for '+item.name+'. Give it a minute or two, then try the website again.');
+    await loadView();
+  } catch (error) { if (epoch===state.epoch) message('allow-message',error.message); }
+  finally { pending.delete('allow'); busy($('allow-dialog'),false); }
+}
+async function blockAgain(button) {
+  const epoch=state.epoch;
+  button.disabled=true;
+  try {
+    await siteRequest({action:'undo',siteId:button.dataset.unallow});
+    if (epoch!==state.epoch) return;
+    toast(button.dataset.host+' will be blocked again within a few minutes.');
+    await loadView();
+  } catch (error) { if (epoch===state.epoch) { toast(error.message); button.disabled=false; } }
+}
 async function countActivity(tag, since, unresolved = false) {
   let query = sb.from('activity').select('id', {count:'exact', head:true}).eq('user_id',state.user.id);
   if (tag) query = query.eq('tag',tag);
@@ -98,7 +160,7 @@ function feedItem(item, archived = false) {
   const details = [['What happened',item.detail_why],['What Proteva did',item.detail_did],['What you can do',item.detail_actions]].filter(([,text])=>text);
   const status = archived ? 'Archived' : item.tag==='stopped' ? 'Handled' : 'Your input';
   const tagClass = archived ? 'neutral' : item.tag==='stopped' ? '' : 'attention';
-  return '<article class="feed-item"><div class="feed-row"><span class="event-icon">'+icon(item.tag==='stopped'?'shield-check':'message-circle')+'</span><div class="feed-body"><p class="feed-text">'+esc(item.text)+'</p><p class="feed-meta">'+esc(person?.name || 'Family activity')+' \u00b7 '+esc(dateLabel(item.created_at,archived))+'</p><div class="feed-status"><span class="pill '+tagClass+'">'+status+'</span></div>' +
+  return '<article class="feed-item"><div class="feed-row"><span class="event-icon">'+icon(item.tag==='stopped'?'shield-check':'message-circle')+'</span><div class="feed-body"><p class="feed-text">'+esc(item.text)+'</p><p class="feed-meta">'+esc(person?.name || 'Family activity')+' \u00b7 '+esc(dateLabel(item.created_at,archived))+'</p><div class="feed-status"><span class="pill '+tagClass+'">'+status+'</span>'+allowControl(item)+'</div>' +
     (details.length ? '<details><summary>See details</summary><div class="detail">'+details.map(([title,text])=>'<h3>'+title+'</h3><p>'+esc(text)+'</p>').join('')+'</div></details>' : '') +
     '</div>'+(archived?'':'<button class="icon-btn" data-archive="'+esc(item.id)+'" aria-label="Archive '+esc(item.text)+'" title="Archive to history">'+icon('x')+'</button>')+'</div></article>';
 }
@@ -144,7 +206,7 @@ function memberEmpty() {
 }
 async function dashboardHtml() {
   const since = new Date(Date.now() - 7*86400000).toISOString();
-  const [people, stopped, attention, week, active] = await Promise.all([members(),countActivity('stopped'),countActivity('attention',null,true),countActivity('stopped',since),activity(false),loadProtection()]);
+  const [people, stopped, attention, week, active] = await Promise.all([members(),countActivity('stopped'),countActivity('attention',null,true),countActivity('stopped',since),activity(false),loadProtection(),loadAllowed()]);
   const covered=protection?people.filter(p=>protection.get(p.id)==='on').length:null;
   return '<div class="banner '+(attention?'attention':'')+'">'+icon(attention?'message-circle':'shield-check')+'<div><h2>'+(attention?attention+' item'+(attention===1?' needs':'s need')+' a conversation':people.length?'Your family space is up to date':'Let\u2019s start with someone you love')+'</h2><p>'+(attention?'See the suggested next steps below.':'No outstanding requests for your input.')+'</p></div></div>'+
     '<div class="stats"><div class="stat"><div class="stat-top">Threats stopped'+icon('shield-check')+'</div><strong id="stat-stopped">'+stopped+'</strong><small>all recorded activity</small></div><div class="stat"><div class="stat-top">Family members'+icon('users')+'</div><strong id="stat-people">'+people.length+'</strong><small>'+(covered===null?'in your family':covered?covered+' with scam-site protection':'no devices protected yet')+'</small></div><div class="stat"><div class="stat-top">Needs your input'+icon('message-circle')+'</div><strong id="stat-attention">'+attention+'</strong><small>open items</small></div></div>'+
@@ -157,7 +219,7 @@ async function familyHtml() {
 }
 async function personHtml() {
   const id = state.person, epoch=state.epoch;
-  const [people, active, history, checks, devices] = await Promise.all([members(),activity(false,id),activity(true,id),scamChecks(id),devicesFor(id)]);
+  const [people, active, history, checks, devices] = await Promise.all([members(),activity(false,id),activity(true,id),scamChecks(id),devicesFor(id),loadAllowed()]);
   if (epoch!==state.epoch) return '';
   const person = people.find(p=>p.id===id);
   if (!person) return empty('This profile is no longer available', 'Return to Family to see your current profiles.');
@@ -166,7 +228,7 @@ async function personHtml() {
   const protectedNow = activated.some(device=>!deviceQuiet(device));
   return '<header class="person-header"><span class="avatar">'+esc(initials(person.name))+'</span><div><h1 tabindex="-1">'+esc(person.name)+'</h1><p class="muted">'+esc(meta)+'</p>'+(protectedNow?'<span class="pill">'+icon('shield-check')+'Scam-site protection on</span>':activated.length?'<span class="pill attention">Not heard from lately</span>':devices?'<span class="pill neutral">No device set up</span>':'')+'</div><button class="btn btn-secondary" data-edit="'+esc(id)+'">'+icon('pencil')+'Edit details</button></header>'+
     (person.notes?'<p class="person-notes">'+esc(person.notes)+'</p>':'')+
-    deviceSectionHtml(person,devices)+
+    deviceSectionHtml(person,devices)+allowedHtml(person)+
     '<div class="section-head"><h2>Current activity</h2></div>'+(active.rows.length?'<div class="feed">'+active.rows.map(item=>feedItem(item)).join('')+'</div>':empty('No open items','Nothing needs your input for this person.'))+
     '<div class="section-head"><h2>History</h2><button class="btn btn-secondary" data-check-person="'+esc(id)+'">'+icon('scan-text')+'Check a message</button></div>'+combinedHistoryHtml(history.rows,checks)+moreButton(active.more||history.more);
 }
@@ -349,7 +411,7 @@ async function loadView() {
     if (view==='person') html = await personHtml();
     if (view==='profile') html = await profileHtml();
     if (view==='history') {
-      const [, records, checks] = await Promise.all([members(),activity(true),scamChecks()]);
+      const [, records, checks] = await Promise.all([members(),activity(true),scamChecks(),loadAllowed()]);
       if (request!==state.request || epoch!==state.epoch) return;
       html=combinedHistoryHtml(records.rows, checks)+moreButton(records.more);
     }
@@ -618,7 +680,7 @@ function clearSession() {
   $('onboarding-content').replaceChildren(); $('delete-description').textContent='';
   usageRequest++; state.plan=null; $('usage-card').hidden=true; $('upgrade-plans').replaceChildren(); message('upgrade-message');
   onboardDraft={name:'',relationship:'',devices:''}; activeCounts={}; protection=null;
-  setupLinks.clear(); stopSetupWatch(); setupLink=null; renaming=null; $('device-link').value=''; $('device-qr').replaceChildren();
+  setupLinks.clear(); stopSetupWatch(); setupLink=null; renaming=null; allowedSites=[]; allowing=null; $('device-link').value=''; $('device-qr').replaceChildren();
   $('app-shell').hidden=true; $('auth-screen').hidden=false;
   closeMenu(); setMobile(false); message('auth-message');
 }
@@ -960,6 +1022,8 @@ document.addEventListener('click', async event => {
     if (button.dataset.deviceSetup) await startDeviceSetup(button,{personId:button.dataset.deviceSetup,name:button.dataset.personName});
     if (button.dataset.setupAgain!==undefined && setupLink) await startDeviceSetup(button,setupLink);
     if (button.dataset.deviceRename) openRename(button);
+    if (button.dataset.allow) openAllow(button);
+    if (button.dataset.unallow) await blockAgain(button);
     if (button.dataset.deviceShow && setupLinks.has(button.dataset.deviceShow)) openSetup(setupLinks.get(button.dataset.deviceShow));
     if (button.dataset.deviceRemove) await removeDevice(button);
     if (button.dataset.password) {
@@ -1003,6 +1067,7 @@ $('checker-form').addEventListener('submit',checkScam);
 $('copy-conversation').addEventListener('click',copyConversation);
 $('share-conversation').addEventListener('click',shareConversation);
 $('device-dialog').addEventListener('close',stopSetupWatch);
+$('allow-confirm').addEventListener('click',confirmAllow);
 $('device-code-again').addEventListener('click',()=>{ setupCodeShown=true; renderSetup(); });
 for (const way of document.querySelectorAll('[name="device-way"]')) way.addEventListener('change',()=>showSetupWay(way.value));
 $('device-finish-form').addEventListener('submit',async event=>{

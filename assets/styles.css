@@ -185,7 +185,14 @@ input[type="checkbox"] { accent-color: #0f7659; width: 20px; height: 20px; flex:
 .feed-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .feed-text { font-size: 14px; font-weight: 600; line-height: 1.6; }
 .feed-meta { color: var(--muted); font-size: 12px; margin-top: 5px; }
-.feed-status { margin-top: 8px; }
+.feed-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; }
+.feed-status .link-btn { min-height: 32px; padding: 4px 0; border: 0; background: none; color: var(--brand-deep); font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.allow-host { margin: 12px 0; padding: 12px 14px; border-radius: var(--radius); background: var(--soft); font-weight: 600; overflow-wrap: anywhere; }
+.allowed-sites { margin-bottom: 24px; }
+.allowed-sites ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.allowed-sites li { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
+.allowed-sites span { min-width: 0; overflow-wrap: anywhere; }
+.allowed-sites .btn { flex-shrink: 0; }
 .feed-item .icon-btn { width: 36px; height: 36px; flex-basis: 36px; padding: 8px; }
 details { overflow-wrap: anywhere; }
 summary { cursor: pointer; color: var(--brand-deep); font-size: 13px; font-weight: 600; padding: 12px 0; min-height: 44px; }

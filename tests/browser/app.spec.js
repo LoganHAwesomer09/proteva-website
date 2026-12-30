@@ -525,6 +525,39 @@ test('caregivers can create an iPhone setup link, see its status, and remove a d
   await expect(page.locator('.device')).toHaveCount(0);
   expect(db.pairRequests.at(-1)).toEqual({action:'remove',installationId:db.devices[0].id});
 });
+test('a wrongly blocked site can be allowed for one loved one, and blocked again',async({page},testInfo)=>{
+  const db=await setup(page);
+  const block=(id,host)=>({...db.activity[0],id,text:'Blocked a scam website: '+host,device_event_key:host+' 2026-12-30T10'});
+  db.activity.unshift(block('b1','forms.shop.example'),block('b2','scam-test.getproteva.com'));
+  await page.goto('/app.html'); await openView(page,'family'); await page.locator('#member-list [data-person]').click();
+  await expect(page.locator('#person-content [data-allow]')).toHaveCount(1); // not the test address or samples
+  await expect(page.locator('.allowed-sites')).toHaveCount(0);
+  await page.locator('#person-content [data-allow]').scrollIntoViewIfNeeded(); await page.screenshot({path:testInfo.outputPath('allow-item.png')});
+  await page.locator('#person-content [data-allow]').click();
+  await expect(page.locator('#allow-host')).toHaveText('forms.shop.example');
+  await expect(page.locator('#allow-text')).toContainText('Rose');
+  expect((await new AxeBuilder({page}).include('#allow-dialog').analyze()).violations).toEqual([]);
+  await page.screenshot({path:testInfo.outputPath('allow-dialog.png')});
+  await page.getByRole('button',{name:'Keep it blocked'}).click();
+  expect(db.siteRequests).toEqual([]);
+  db.siteFail=true;
+  await page.locator('#person-content [data-allow]').click(); await page.locator('#allow-confirm').click();
+  await expect(page.locator('#allow-message')).toContainText('try again');
+  db.siteFail=false;
+  await page.locator('#allow-confirm').click();
+  await expect(page.locator('#allow-dialog')).toBeHidden();
+  expect(db.siteRequests.at(-1)).toEqual({action:'allow',activityId:'b1'});
+  await expect(page.locator('#person-content').getByText('Now allowed')).toBeVisible(); await expect(page.locator('#person-content [data-allow]')).toHaveCount(0);
+  await page.locator('.allowed-sites summary').click();
+  await expect(page.locator('.allowed-sites li')).toContainText('forms.shop.example');
+  await page.setViewportSize({width:375,height:900});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.setViewportSize({width:1280,height:900});
+  await page.locator('.allowed-sites').scrollIntoViewIfNeeded(); await page.screenshot({path:testInfo.outputPath('allow-list.png')});
+  await page.locator('[data-unallow]').click();
+  await expect(page.locator('.allowed-sites')).toHaveCount(0);
+  await expect(page.locator('#person-content [data-allow]')).toHaveCount(1);
+});
 test('an expired code can be replaced without leaving the setup window',async({page})=>{
   const db=await setup(page); db.setupState='gone'; await page.goto('/app.html');
   await openView(page,'family'); await page.locator('#member-list [data-person]').click();
