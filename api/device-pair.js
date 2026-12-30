@@ -34,10 +34,13 @@ export default async function handler(req, res) {
     const allowance = await deviceAllowance(store, user.id);
     if (!allowance.devices) return res.status(403).json({ error: 'Device protection is included with the Home, Family and Shield plans.', reason: 'plan' });
 
-    // A setup link that was never used is replaced, so asking twice doesn't use up a device.
+    // Unfinished setups are cleared so trying again doesn't use up a device: links that were
+    // never used, and downloads never installed before their link ran out (iPhone deletes
+    // those itself). A download from the last hour may still be being installed.
     const now = new Date();
     const { error: clearError } = await store.from('device_installations').delete()
-      .eq('user_id', user.id).eq('person_id', person.id).is('token_hash', null).is('revoked_at', null);
+      .eq('user_id', user.id).eq('person_id', person.id).is('revoked_at', null).is('activated_at', null)
+      .or('token_hash.is.null,setup_expires_at.lt."' + now.toISOString() + '"');
     if (clearError) throw clearError;
     const { data: active, error: countError } = await store.from('device_installations').select('id')
       .eq('user_id', user.id).eq('person_id', person.id).is('revoked_at', null);

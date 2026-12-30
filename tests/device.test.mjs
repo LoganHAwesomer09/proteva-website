@@ -7,6 +7,7 @@ import { parseQuery, blockedResponse, decodeBase64Url, TYPE } from '../resolver/
 import { createPolicy, parseList, TEST_HOST } from '../resolver/policy.js';
 import { createResolver } from '../resolver/handler.js';
 import pair from '../api/device-pair.js';
+import status from '../api/device-status.js';
 import profile, { profileXml } from '../api/device-profile.js';
 
 const sha = text => createHash('sha256').update(text).digest('hex');
@@ -165,10 +166,10 @@ function mockSupabase(t, db) {
     if (table === 'account_plans') return json(db.plan ? { plan: db.plan } : null);
     if (table === 'scam_check_plans') return json({ plan: db.plan || 'free', display_name: db.planName || 'Free', devices_per_person: db.devices ?? 0 });
     if (table === 'device_installations') {
-      if (method === 'DELETE') return json([]);
+      if (method === 'DELETE') { db.cleared = u.searchParams; return json([]); }
       if (method === 'POST') { db.inserted = body; return json({ id: '33333333-3333-4333-8333-333333333333' }, 201); }
       if (method === 'PATCH') { db.updated = { body, query: u.search }; return json(db.found && !db.raced ? [{ id: db.found }] : []); }
-      if (u.search.includes('setup_code_hash')) { db.lookup = u.search; return json(db.found ? { id: db.found, activated_at: db.activated || null } : null); }
+      if (u.search.includes('setup_code_hash')) { db.lookup = u.search; return json(db.found ? { id: db.found, activated_at: db.activated || null, token_hash: db.token || null, setup_expires_at: db.expires || null } : null); }
       return json(db.active || []);
     }
     return json({ message: 'unexpected ' + u.pathname }, 500);
@@ -215,6 +216,8 @@ test('pairing returns a one-time setup link and stores only its hash', async t =
   assert.equal(db.inserted.label, 'Rose\u2019s iPad');
   assert.equal(db.inserted.user_id, USER);
   assert.ok(calls.some(call => call.method === 'DELETE'), 'an unused earlier link is replaced');
+  assert.equal(db.cleared.get('activated_at'), 'is.null', 'a working phone is never cleared');
+  assert.match(db.cleared.get('or'), /^\(token_hash\.is\.null,setup_expires_at\.lt\."[^"]+Z"\)$/, 'downloads that ran out are cleared too');
   assert.ok(calls.filter(call => call.path.includes('device_installations')).every(call => call.headers.apikey === 'test-secret-key' || call.headers.get?.('apikey') === 'test-secret-key'));
 });
 
@@ -277,6 +280,25 @@ test('the profile download needs a valid unexpired code and contains a fresh cre
   res = apiResponse();
   await profile({ method: 'PUT', headers: {} }, res);
   assert.equal(res.code, 405);
+});
+
+test('the setup status says how far a link has got, and nothing else', async t => {
+  enableDevices(t);
+  const db = { found: null };
+  mockSupabase(t, db);
+  const ask = async code => { const res = apiResponse(); await status(apiRequest({ code }, { authorization: '' }), res); return res; };
+  const code = 'g'.repeat(43), later = new Date(Date.now() + 60000).toISOString(), earlier = new Date(Date.now() - 60000).toISOString();
+  assert.equal((await ask('short')).code, 400);
+  assert.deepEqual((await ask(code)).body, { state: 'gone' });
+  assert.match(db.lookup, /revoked_at=is\.null/); assert.ok(!db.lookup.includes(code));
+  db.found = PERSON; db.expires = later;
+  assert.deepEqual((await ask(code)).body, { state: 'waiting' });
+  db.token = 'x';
+  assert.deepEqual((await ask(code)).body, { state: 'downloaded' });
+  db.expires = earlier;
+  assert.deepEqual((await ask(code)).body, { state: 'gone' });
+  db.activated = earlier;
+  assert.deepEqual((await ask(code)).body, { state: 'protected' }, 'still says so after the hour is up');
 });
 
 test('profile values are escaped', () => {

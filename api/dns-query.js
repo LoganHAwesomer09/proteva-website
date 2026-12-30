@@ -63,7 +63,8 @@ function resolverFor(origin) {
     },
     async touch(installation) {
       const time = new Date().toISOString();
-      // The first lookup activates the device and retires its setup link.
+      // The first lookup activates the device. From then on its setup link can't download
+      // again (api/device-profile.js); the code is kept so the setup page can say it worked.
       const store = requireStore();
       if (installation.activated_at) {
         await store.from('device_installations').update({ last_seen_at: time, quiet_notified_at: null }).eq('id', installation.id);
@@ -71,7 +72,7 @@ function resolverFor(origin) {
       }
       installation.activated_at = time;
       // Only the lookup that actually activates the device sends the welcome email.
-      const { data } = await store.from('device_installations').update({ last_seen_at: time, activated_at: time, setup_code_hash: null }).eq('id', installation.id).is('activated_at', null).select('id');
+      const { data } = await store.from('device_installations').update({ last_seen_at: time, activated_at: time }).eq('id', installation.id).is('activated_at', null).select('id');
       if (data?.length) waitUntil(sendWelcome(store, installation));
       else await store.from('device_installations').update({ last_seen_at: time }).eq('id', installation.id);
     },

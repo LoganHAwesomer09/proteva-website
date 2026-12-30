@@ -8,21 +8,24 @@
 <section id="setup-install">
   <h2>Turn it on</h2>
   <div id="setup-missing" class="message error" role="alert" hidden>This setup link isn&rsquo;t complete. Open the full link your family member sent you, or ask them for a new one.</div>
-  <div id="setup-safari" class="message error" role="alert" hidden><strong>Open this page in Safari.</strong> Only Safari can turn on protection. Copy the link, open <strong>Safari</strong>, paste it into the address bar, and try again.<p><button class="btn btn-secondary" type="button" id="setup-copy">Copy link</button></p></div>
+  <div id="setup-gone" class="message error" role="alert" hidden><strong>This setup link has expired.</strong> Links work for one hour. Ask your family member to send you a new one.</div>
+  <div id="setup-done" class="message success" role="status" tabindex="-1" hidden><strong>Protection is on.</strong> You&rsquo;re all set. Known scam websites won&rsquo;t open on the device you set up, and everything else works as usual. You can close this page.</div>
+  <div id="setup-safari" class="message error" role="alert" hidden><strong>Open this page in Safari.</strong> Only Safari can turn on protection. Copy the link, open <strong>Safari</strong>, and paste it into the address bar.<p><button class="btn btn-secondary" type="button" data-copy-link>Copy link</button></p></div>
+  <div id="setup-computer" class="message error" role="alert" hidden><strong>Open this link on the iPhone or iPad you want to protect.</strong> Proteva can&rsquo;t protect this kind of device yet.<p><button class="btn btn-secondary" type="button" data-copy-link>Copy link</button></p></div>
   <form id="setup-form" method="get" action="/api/device-profile" hidden>
     <input type="hidden" name="code" id="setup-code">
     <label class="consent"><input type="checkbox" id="setup-consent"><span>I understand what this does, and I want to turn it on.</span></label>
     <button class="btn btn-primary full" type="submit" id="setup-button" disabled>Download protection</button>
-    <p class="help-text">Works on iPhone and iPad. Open this page in Safari. The link works for one hour.</p>
+    <p class="help-text">When your iPhone asks to download a configuration profile, tap <strong>Allow</strong>. This link works for one hour.</p>
   </form>
 </section>
-<section><h2>After you tap Download</h2>
-<p class="message" role="note"><strong>Install it right away.</strong> Downloading is only the first half. Your iPhone deletes a downloaded profile if it isn&rsquo;t installed within a few minutes.</p>
+<section id="setup-next" hidden><h2>Now install it</h2>
+<p class="message" role="note"><strong>One more part, right away.</strong> Your iPhone deletes the download if it isn&rsquo;t installed within a few minutes. If that happens, tap <strong>Download again</strong> above.</p>
 <ol class="setup-steps">
   <li>Tap <strong>Allow</strong>, then <strong>Close</strong>.</li>
   <li>Open <strong>Settings</strong>. Near the top, under your name, tap <strong>Profile Downloaded</strong>.</li>
   <li>Tap <strong>Install</strong>, enter your passcode, and tap <strong>Install</strong> again. Apple may say the profile is &ldquo;Not Verified&rdquo;; that&rsquo;s expected while Proteva is being tested.</li>
-  <li>To check it&rsquo;s working, open <strong>scam-test.getproteva.com</strong> in Safari. It should <strong>not</strong> open, and your family member will see that the test site was stopped. If a page opens saying Proteva isn&rsquo;t protecting this device, follow its steps.</li>
+  <li>Come back to this page. It will say <strong>Protection is on</strong>, usually within a minute.</li>
 </ol></section>
 <section><h2>Turning it off</h2><p>Open <strong>Settings</strong> &rsaquo; <strong>General</strong> &rsaquo; <strong>VPN &amp; Device Management</strong> &rsaquo; <strong>Proteva Protection</strong>, and tap <strong>Remove Profile</strong>. Your iPhone goes straight back to normal.</p></section>
 <footer class="support"><h2>A real person can help</h2><p><a href="mailto:hello@getproteva.com">hello@getproteva.com</a></p></footer>

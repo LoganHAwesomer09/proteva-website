@@ -341,10 +341,16 @@ dialog .page-sub { font-size: 14px; margin-bottom: 24px; }
 .device-steps { margin: 12px 0 4px; padding-left: 20px; color: var(--muted); font-size: 14px; }
 .device-steps li { padding: 3px 0; }
 #device-link { font-size: 13px; }
+.device-progress { display: flex; align-items: center; gap: 12px; margin: 16px 0; padding: 12px 15px; border-radius: var(--radius); background: var(--mint); color: var(--brand-deep); font-size: 14px; }
+.device-progress svg { flex-shrink: 0; }
+.device-qr { display: flex; align-items: center; gap: 18px; margin: 16px 0; font-size: 14px; }
+#device-qr { flex: 0 0 168px; }
+#device-qr svg { display: block; width: 100%; height: auto; background: #fff; fill: #000; border-radius: var(--radius); }
 .setup-page ul, .setup-page ol { margin: 14px 0 0; padding-left: 22px; font-size: 17px; }
 .setup-page li { padding: 4px 0; }
 .setup-page form { margin-top: 16px; }
 .setup-page .consent { font-size: 16px; }
+.setup-page .message { margin-top: 14px; font-size: 16px; }
 main.setup-page:not(.loved-one) { max-width: 640px; margin: auto; padding: 48px 24px; }
 @media (max-width: 1100px) {
   .main { padding-inline: 28px; }

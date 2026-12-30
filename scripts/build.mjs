@@ -14,6 +14,8 @@ export async function build() {
   await copyFile(path.join(root,'node_modules/@supabase/supabase-js/dist/umd/supabase.js'),path.join(output,'vendor/supabase.js'));
   // Loaded on demand by the scam checker's instant link preview.
   await copyFile(path.join(root,'node_modules/tldts/dist/index.esm.min.js'),path.join(output,'vendor/tldts.esm.min.js'));
+  // Loaded on demand to show a setup link as a QR code.
+  await copyFile(path.join(root,'node_modules/qrcode-generator/dist/qrcode.mjs'),path.join(output,'vendor/qrcode.esm.js'));
   await writeFile(path.join(output,'device-blocklist.txt'),await scamList());
   return output;
 }

@@ -463,7 +463,7 @@ for (const width of [1440,1024,768,430,375]) {
   });
 }
 
-test('caregivers can create an iPhone setup link, see its status, and remove a device',async({page})=>{
+test('caregivers can create an iPhone setup link, see its status, and remove a device',async({page},testInfo)=>{
   const db=await setup(page); await page.goto('/app.html');
   await openView(page,'family');
   await page.locator('#member-list [data-person]').click();
@@ -472,10 +472,26 @@ test('caregivers can create an iPhone setup link, see its status, and remove a d
   await expect(page.locator('#device-dialog')).toBeVisible();
   await expect(page.locator('#device-link')).toHaveValue(/^https:\/\/getproteva\.com\/setup\.html#c{43}$/);
   await expect(page.locator('#device-intro')).toContainText('Rose');
+  await expect(page.locator('#device-status')).toContainText('Waiting for them');
+  await expect(page.locator('#device-qr svg path')).toHaveCount(1);
+  for (const [name,width] of [['desktop',1280],['phone',375]]) {
+    await page.setViewportSize({width,height:900});
+    expect(await page.locator('#device-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    await page.screenshot({path:testInfo.outputPath('device-setup-'+name+'.png')});
+  }
+  await page.setViewportSize({width:1280,height:900});
   expect(db.pairRequests[0]).toEqual({action:'create',personId:db.people[0].id});
   expect((await new AxeBuilder({page}).include('#device-dialog').analyze()).violations).toEqual([]);
   await page.locator('[data-close="device-dialog"]').click();
   await expect(page.locator('.device')).toContainText('Waiting for setup');
+  await page.getByRole('button',{name:'Show link'}).click();
+  await expect(page.locator('#device-link')).toHaveValue(/#c{43}$/);
+  db.setupState='downloaded';
+  await expect(page.locator('#device-status')).toContainText('Downloaded. Now install it',{timeout:9000});
+  db.setupState='protected';
+  await expect(page.locator('#device-status')).toContainText('Rose is all set',{timeout:9000});
+  await expect(page.locator('#device-share')).toBeHidden();
+  await page.locator('[data-close="device-dialog"]').click();
   db.devices[0].activated_at=new Date().toISOString(); db.devices[0].last_seen_at=db.devices[0].activated_at;
   await openView(page,'family'); await page.locator('#member-list [data-person]').click();
   await expect(page.locator('.device')).toContainText('Protected');
@@ -563,23 +579,48 @@ test('deleting an account needs the right password, then signs out and clears th
   expect(db.accountDeleted).toBe(true);
   expect(await page.evaluate(()=>localStorage.getItem('sb-njjhioejdqjwpeblrewb-auth-token'))).toBeNull();
 });
-test('the loved one setup page needs the full link and their consent',async({page})=>{
+const SAFARI='Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
+test('the loved one setup page needs the full link and their consent',async({browser})=>{
+  const page=await browser.newPage({userAgent:SAFARI});
   await page.goto('/setup.html');
   await expect(page.locator('#setup-missing')).toBeVisible();
   await expect(page.locator('#setup-form')).toBeHidden();
   await page.goto('/setup.html#'+'d'.repeat(43));
-  await page.reload();
   await expect(page.locator('#setup-form')).toBeVisible();
   await expect(page.locator('#setup-button')).toBeDisabled();
   await page.locator('#setup-consent').check();
   await expect(page.locator('#setup-button')).toBeEnabled();
-  await expect(page.locator('#setup-code')).toHaveValue('d'.repeat(43));
+  await page.close();
+});
+test('the setup page follows the phone from download to protected, and explains expired links and other devices',async({browser},testInfo)=>{
+  const context=await browser.newContext({userAgent:SAFARI,viewport:{width:375,height:800}}), page=await context.newPage();
+  let step='waiting';
+  await context.route('**/api/device-status',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({state:step})}));
+  await context.route('**/api/device-profile**',route=>route.fulfill({status:204}));
+  await page.goto('/setup.html#'+'f'.repeat(43));
+  await expect(page.locator('#setup-next')).toBeHidden();
+  await page.locator('#setup-consent').check(); await page.locator('#setup-button').click();
+  await expect(page.locator('#setup-next')).toBeVisible();
+  await expect(page.locator('#setup-button')).toHaveText('Download again');
   expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await page.screenshot({path:testInfo.outputPath('setup-install.png'),fullPage:true});
+  step='protected';
+  await expect(page.locator('#setup-done')).toBeVisible({timeout:9000});
+  await expect(page.locator('#setup-form')).toBeHidden(); await expect(page.locator('#setup-next')).toBeHidden();
+  await page.screenshot({path:testInfo.outputPath('setup-done.png'),fullPage:true});
+  step='gone'; await page.reload();
+  await expect(page.locator('#setup-gone')).toBeVisible(); await expect(page.locator('#setup-form')).toBeHidden();
+  await context.close();
+  const computer=await browser.newPage();
+  await computer.goto('/setup.html#'+'f'.repeat(43));
+  await expect(computer.locator('#setup-computer')).toBeVisible(); await expect(computer.locator('#setup-form')).toBeHidden();
+  await computer.close();
 });
 test('the setup page asks iPhone users in other browsers to switch to Safari, and opens the profile as a link',async({browser})=>{
   const chrome=await browser.newPage({userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1'});
   await chrome.goto('/setup.html#'+'e'.repeat(43));
   await expect(chrome.locator('#setup-safari')).toBeVisible();
+  await expect(chrome.locator('#setup-form')).toBeHidden();
   await chrome.close();
   const safari=await browser.newPage({userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'});
   await safari.goto('/setup.html#'+'e'.repeat(43));

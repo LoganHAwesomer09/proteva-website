@@ -2,7 +2,7 @@ import { readFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { root } from './build.mjs';
-for (const name of ['index.html','app.html','me.html']) {
+for (const name of ['index.html','app.html','me.html','setup.html']) {
   const html=await readFile(path.join(root,name),'utf8');
   const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]);
   assert.equal(ids.length,new Set(ids).size,name+': duplicate HTML IDs');

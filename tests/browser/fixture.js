@@ -94,14 +94,16 @@ export async function setup(page,options={}) {
     db.accountDeleted=true;
     return route.fulfill({status:200,contentType:'application/json',body:'{"deleted":true}'});
   });
+  await page.route('**/api/device-status',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({state:db.setupState || 'waiting'})}));
   await page.route('**/api/device-pair',async route=>{
     if (!route.request().headers().authorization) throw new Error('Missing bearer auth');
     const body=route.request().postDataJSON(); db.pairRequests.push(body);
     if (db.pairResponse) return route.fulfill({status:db.pairResponse.status,contentType:'application/json',body:JSON.stringify(db.pairResponse.body)});
     if (body.action==='remove') { const d=db.devices.find(x=>x.id===body.installationId); if (d) d.revoked_at=new Date().toISOString(); return route.fulfill({status:200,contentType:'application/json',body:'{"removed":true}'}); }
     const expires=new Date(Date.now()+3600000).toISOString();
-    db.devices.push({id:crypto.randomUUID(),person_id:body.personId,label:'iPhone',created_at:new Date().toISOString(),activated_at:null,last_seen_at:null,setup_expires_at:expires});
-    return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({setupUrl:'https://getproteva.com/setup.html#'+'c'.repeat(43),expiresAt:expires})});
+    const id=crypto.randomUUID();
+    db.devices.push({id,person_id:body.personId,label:'iPhone',created_at:new Date().toISOString(),activated_at:null,last_seen_at:null,setup_expires_at:expires});
+    return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({installationId:id,setupUrl:'https://getproteva.com/setup.html#'+'c'.repeat(43),expiresAt:expires})});
   });
   return db;
 }

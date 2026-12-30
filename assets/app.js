@@ -186,7 +186,7 @@ function deviceSectionHtml(person,devices) {
     const status=!waiting&&deviceQuiet(device)?'Not heard from since '+dateLabel(device.last_seen_at || device.activated_at)+'. Check that protection is still on.'
       : !waiting?'Protected'+(device.last_seen_at?' \u00b7 last active '+dateLabel(device.last_seen_at):'')
       : expired?'Setup link expired. Set up again to send a new link.':'Waiting for setup \u00b7 link works until '+dateLabel(device.setup_expires_at,true);
-    return '<li class="device"><span class="device-icon">'+icon(waiting||deviceQuiet(device)?'smartphone':'shield-check')+'</span><div><strong>'+esc(device.label)+'</strong><p class="muted">'+esc(status)+'</p></div><button class="btn btn-quiet" type="button" data-device-remove="'+esc(device.id)+'" data-device-label="'+esc(device.label)+'">Remove</button></li>';
+    return '<li class="device"><span class="device-icon">'+icon(waiting||deviceQuiet(device)?'smartphone':'shield-check')+'</span><div><strong>'+esc(device.label)+'</strong><p class="muted">'+esc(status)+'</p></div>'+(waiting&&!expired&&setupLinks.has(device.id)?'<button class="btn btn-secondary" type="button" data-device-show="'+esc(device.id)+'">Show link</button>':'')+'<button class="btn btn-quiet" type="button" data-device-remove="'+esc(device.id)+'" data-device-label="'+esc(device.label)+'">Remove</button></li>';
   }).join('');
   return '<div class="section-head"><h2>Scam-site protection</h2><button class="btn btn-secondary" type="button" data-device-setup="'+esc(person.id)+'" data-person-name="'+esc(person.name)+'">'+icon('smartphone')+'Set up an iPhone</button></div>'+
     (rows?'<ul class="device-list">'+rows+'</ul>':'<p class="muted device-empty">Blocks known scam websites on '+esc(person.name)+'\u2019s iPhone or iPad. Only blocked scam sites are shared with you; normal browsing is never recorded.</p>');
@@ -199,17 +199,70 @@ async function deviceRequest(body) {
   if (!response.ok) throw Object.assign(new Error(typeof result.error==='string'?result.error:'We couldn\u2019t update device protection. Please try again.'),{reason:result.reason});
   return result;
 }
+// Links made since signing in, so the setup window can be reopened. Never stored.
+const setupLinks = new Map();
+let setupTimer = null;
+const setupSteps = {
+  waiting:['smartphone','Waiting for them to open the link and tap Download.'],
+  downloaded:['settings-2','Downloaded. Now install it on their iPhone: Settings \u203a Profile Downloaded.'],
+  protected:['shield-check','Protection is on.'],
+  gone:['clock','This link no longer works. Close this window and set up again for a new one.']
+};
+function showSetupStep(step,name) {
+  const box=$('device-status');
+  if (box.dataset.step===step) return;
+  const [symbol,text]=setupSteps[step], finished=step==='protected' || step==='gone';
+  box.dataset.step=step;
+  box.innerHTML=icon(symbol)+'<strong>'+esc(step==='protected'?text+' '+name+' is all set.':text)+'</strong>'; icons();
+  for (const id of ['device-share','device-actions','device-intro']) $(id).hidden=finished;
+  if (finished) message('device-message');
+}
+async function drawQr(url) {
+  const box=$('device-qr'); box.replaceChildren(); box.parentElement.hidden=true;
+  try {
+    const {default:qrcode}=await import('/vendor/qrcode.esm.js');
+    if ($('device-link').value!==url) return;
+    const qr=qrcode(0,'M'); qr.addData(url); qr.make();
+    const size=qr.getModuleCount(); let path='';
+    for (let y=0;y<size;y++) for (let x=0;x<size;x++) if (qr.isDark(y,x)) path+='M'+(x+4)+' '+(y+4)+'h1v1h-1z';
+    box.innerHTML='<svg viewBox="0 0 '+(size+8)+' '+(size+8)+'" shape-rendering="crispEdges" aria-hidden="true"><path d="'+path+'"/></svg>';
+    box.parentElement.hidden=false;
+  } catch { /* The link still works without the code. */ }
+}
+function stopSetupWatch() { clearInterval(setupTimer); setupTimer=null; }
+// Follows one setup link while its window is open. Failed checks are simply tried again.
+function watchSetup({url,name}) {
+  stopSetupWatch();
+  const code=url.split('#')[1], epoch=state.epoch; let checking=false;
+  const timer=setInterval(async()=>{
+    if (document.hidden || checking) return;
+    checking=true;
+    try {
+      const response=await fetch('/api/device-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code}),signal:AbortSignal.timeout(8000)});
+      const step=response.ok?(await response.json()).state:null;
+      if (setupTimer!==timer || epoch!==state.epoch || !Object.hasOwn(setupSteps,step)) return;
+      showSetupStep(step,name);
+      if (step==='protected' || step==='gone') { stopSetupWatch(); if (state.view==='person') await loadView(); }
+    } catch { /* Try again on the next check. */ } finally { checking=false; }
+  },4000);
+  setupTimer=timer;
+}
+function openSetup(link) {
+  $('device-intro').textContent='Set this up with '+link.name+', on their iPhone or iPad. The link works for one hour.';
+  $('device-link').value=link.url; message('device-message');
+  $('share-device-link').hidden=typeof navigator.share!=='function';
+  delete $('device-status').dataset.step; showSetupStep('waiting',link.name);
+  drawQr(link.url); showDialog('device-dialog'); watchSetup(link);
+}
 async function startDeviceSetup(button) {
   const epoch=state.epoch, name=button.dataset.personName;
   button.disabled=true;
   try {
     const result=await deviceRequest({action:'create',personId:button.dataset.deviceSetup});
     if (epoch!==state.epoch) return;
-    $('device-intro').textContent='Send this link to '+name+'. They open it on their iPhone or iPad in Safari. It works for one hour and only once you\u2019ve both agreed to turn protection on.';
-    $('device-link').value=result.setupUrl;
-    message('device-message');
-    $('share-device-link').hidden=typeof navigator.share!=='function';
-    showDialog('device-dialog');
+    const link={url:result.setupUrl,name};
+    if (result.installationId) setupLinks.set(result.installationId,link);
+    openSetup(link);
     await loadView();
   } catch (error) {
     if (epoch!==state.epoch) return;
@@ -233,7 +286,7 @@ async function copyDeviceLink() {
   catch { $('device-link').select(); message('device-message','Select the link above and copy it.'); }
 }
 async function shareDeviceLink() {
-  try { await navigator.share({title:'Proteva protection',text:'Here\u2019s the link to turn on Proteva scam-site protection on your iPhone:',url:$('device-link').value}); }
+  try { await navigator.share({title:'Proteva protection',text:'Here\u2019s the link to turn on Proteva scam-site protection. Please open it in Safari on your iPhone:',url:$('device-link').value}); }
   catch (error) { if (error.name!=='AbortError') message('device-message','Sharing was unavailable. You can copy the link instead.'); }
 }
 async function profileHtml() {
@@ -522,6 +575,7 @@ function clearSession() {
   $('onboarding-content').replaceChildren(); $('delete-description').textContent='';
   usageRequest++; state.plan=null; $('usage-card').hidden=true; $('upgrade-plans').replaceChildren(); message('upgrade-message');
   onboardDraft={name:'',relationship:'',devices:''}; activeCounts={}; protection=null;
+  setupLinks.clear(); stopSetupWatch(); $('device-link').value=''; $('device-qr').replaceChildren();
   $('app-shell').hidden=true; $('auth-screen').hidden=false;
   closeMenu(); setMobile(false); message('auth-message');
 }
@@ -861,6 +915,7 @@ document.addEventListener('click', async event => {
     if (button.dataset.close) closeDialog(button.dataset.close);
     if (button.dataset.notifyPlan) await notifyPlan(button);
     if (button.dataset.deviceSetup) await startDeviceSetup(button);
+    if (button.dataset.deviceShow && setupLinks.has(button.dataset.deviceShow)) openSetup(setupLinks.get(button.dataset.deviceShow));
     if (button.dataset.deviceRemove) await removeDevice(button);
     if (button.dataset.password) {
       const input=$(button.dataset.password), show=input.type==='password';
@@ -902,7 +957,8 @@ $('simulation-form').addEventListener('submit',simulate);
 $('checker-form').addEventListener('submit',checkScam);
 $('copy-conversation').addEventListener('click',copyConversation);
 $('share-conversation').addEventListener('click',shareConversation);
-$('copy-device-link').addEventListener('click',copyDeviceLink);
+$('device-dialog').addEventListener('close',stopSetupWatch);
+  $('copy-device-link').addEventListener('click',copyDeviceLink);
 $('share-device-link').addEventListener('click',shareDeviceLink);
 document.addEventListener('change',event=>{ if (event.target.matches('[data-followup]')) setFollowup(event.target); });
 $('alert-settings').addEventListener('change',event=>{ if (event.target.name==='block-alerts') saveAlertSetting(event.target); });
